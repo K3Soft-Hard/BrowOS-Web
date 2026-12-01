@@ -1,4 +1,4 @@
-// BrowOS Browser — Frosted Glass UI, Editable Search Engines, Bookmarks, History & BrowOS Bubble Search
+// BrowOS Browser — Frosted Glass UI, Editable Search Engines, Bookmarks, History & First-Open Bubble Search
 
 (function () {
 	const browserWindow = document.getElementById("browserWindow");
@@ -35,7 +35,7 @@
 		homeMode: "search", // "search" | "url"
 		customHomeUrl: "https://example.com",
 		bubbleSearchEnabled: true,
-		bubbleSearchEngine: "default", // "default" or an engine key
+		bubbleSearchEngine: "default",
 	};
 
 	function loadJson(key, fallback) {
@@ -55,7 +55,6 @@
 		} catch (e) {}
 	}
 
-	// Initialize editable engines store (migrates any legacy custom engines seamlessly)
 	let enginesMap = (function initEngines() {
 		const saved = loadJson(STORAGE_KEYS.engines, null);
 		if (saved && Object.keys(saved).length > 0) {
@@ -90,6 +89,7 @@
 	})();
 
 	let editingEngineKey = null;
+	let browserHasOpenedOnce = false;
 
 	function saveSettings() {
 		saveJson(STORAGE_KEYS.settings, settings);
@@ -119,7 +119,6 @@
 			.replace(/"/g, "&quot;");
 	}
 
-	// Prevent mobile password manager bar on search & URL inputs
 	function preventPasswordBar(inputEl) {
 		if (!inputEl) return;
 		inputEl.setAttribute("readonly", "readonly");
@@ -136,7 +135,6 @@
 
 	preventPasswordBar(browserInput);
 
-	// Prevent iframes from capturing pointer events while dragging any BrowOS window
 	document.addEventListener("pointerdown", (e) => {
 		if (e.target.closest(".window-header")) {
 			document.body.classList.add("bos-dragging");
@@ -149,7 +147,6 @@
 		}, true);
 	});
 
-	// Dynamic window header height sync so top bars align cleanly across Compact/Normal/Large/XLarge
 	function syncBrowserHeaderOffset() {
 		const header = browserWindow.querySelector(".window-header");
 		const h = header ? Math.max(32, header.offsetHeight) : 46;
@@ -162,9 +159,6 @@
 		new ResizeObserver(syncBrowserHeaderOffset).observe(headerEl);
 	}
 
-	// ============================================================================
-	// Frosted Glass Styles (Matching BrowOS UI in Dark & Light Mode)
-	// ============================================================================
 	const styleEl = document.createElement("style");
 	styleEl.textContent = `
 		#browserWindow {
@@ -187,8 +181,6 @@
 		body.bos-dragging iframe {
 			pointer-events: none !important;
 		}
-
-		/* Corner Action Buttons (Bookmarks/History + Settings) */
 		#browserWindow .bos-corner-actions {
 			position: absolute;
 			top: calc(var(--bos-browser-hdr) + 10px);
@@ -228,8 +220,6 @@
 		#browserWindow .bos-glass-icon-btn:active {
 			transform: scale(0.95);
 		}
-
-		/* Home Screen Bookmarks Strip */
 		#bosHomeBookmarks {
 			display: flex;
 			flex-wrap: wrap;
@@ -268,7 +258,6 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
-
 		#browserWindow .bos-mode-link {
 			background: none;
 			border: none;
@@ -286,8 +275,6 @@
 			opacity: 1;
 			background: var(--bos-br-glass-subtle);
 		}
-
-		/* Frosted Glass Tab Strip */
 		#bosTabStrip {
 			position: absolute;
 			left: 0;
@@ -384,8 +371,6 @@
 		.bos-new-tab-btn:hover {
 			background: var(--bos-br-glass-hover);
 		}
-
-		/* Frosted Glass Iframe Navigation Bar & Stage */
 		#bosIframeOverlay {
 			position: absolute;
 			left: 0;
@@ -480,8 +465,6 @@
 		.bos-frame-stage iframe.active {
 			display: block;
 		}
-
-		/* Frosted Glass Modals (Settings & Bookmarks/History Library) */
 		.bos-browser-modal {
 			position: absolute;
 			inset: var(--bos-browser-hdr) 0 0 0;
@@ -632,9 +615,6 @@
 	`;
 	document.head.appendChild(styleEl);
 
-	// ============================================================================
-	// Corner Controls (Bookmarks & History + Settings) & Home Bookmarks Bar
-	// ============================================================================
 	const cornerActions = document.createElement("div");
 	cornerActions.className = "bos-corner-actions";
 
@@ -704,9 +684,6 @@
 		});
 	}
 
-	// ============================================================================
-	// Tab Strip & Frosted Iframe Navigation Overlay
-	// ============================================================================
 	const tabStripEl = document.createElement("div");
 	tabStripEl.id = "bosTabStrip";
 	browserWindow.appendChild(tabStripEl);
@@ -774,9 +751,6 @@
 		syncModeUI();
 	});
 
-	// ============================================================================
-	// URL & Search Engine Resolution
-	// ============================================================================
 	function webAddress(text) {
 		if (/\s/.test(text)) return null;
 		let value = text;
@@ -812,9 +786,6 @@
 		return engine.url + encoded;
 	}
 
-	// ============================================================================
-	// History & Bookmarks Helpers
-	// ============================================================================
 	function recordHistoryEntry(url, titleHint) {
 		if (!url) return;
 		let label = titleHint || "";
@@ -825,7 +796,6 @@
 				label = url;
 			}
 		}
-		// Deduplicate immediate consecutive identical URL
 		if (historyItems.length > 0 && historyItems[0].url === url) {
 			historyItems[0].visitedAt = Date.now();
 			if (titleHint) historyItems[0].title = titleHint;
@@ -874,9 +844,6 @@
 		bookmarkStarBtn.addEventListener("click", toggleBookmarkForCurrentPage);
 	}
 
-	// ============================================================================
-	// Search Engines Rendering & Editing
-	// ============================================================================
 	function renderEngines() {
 		if (!enginesMap[searchEngine]) {
 			searchEngine = Object.keys(enginesMap)[0] || "google";
@@ -910,9 +877,6 @@
 		enginesContainer.appendChild(editEnginesBtn);
 	}
 
-	// ============================================================================
-	// Tabs Management
-	// ============================================================================
 	function formatTabLabel(tab) {
 		if (tab.type === "home") return "New Tab";
 		if (settings.showTabUrls) return tab.url.replace(/^https?:\/\//i, "");
@@ -1098,9 +1062,7 @@
 		}
 	});
 
-	// ============================================================================
 	// Bookmarks & History Library Modal
-	// ============================================================================
 	const libraryModal = document.createElement("div");
 	libraryModal.id = "bosLibraryModal";
 	libraryModal.className = "bos-browser-modal";
@@ -1116,7 +1078,6 @@
 				<button type="button" class="bos-lib-tab-btn" data-lib-tab="history">History</button>
 			</div>
 
-			<!-- Bookmarks View -->
 			<div id="bosBookmarksPane" style="display:flex;flex-direction:column;gap:8px;">
 				<div class="bos-lib-form">
 					<input type="text" id="bosBmTitleInput" placeholder="Bookmark title">
@@ -1126,7 +1087,6 @@
 				<div class="bos-lib-list" id="bosBookmarksList"></div>
 			</div>
 
-			<!-- History View -->
 			<div id="bosHistoryPane" style="display:none;flex-direction:column;gap:8px;">
 				<div class="bos-lib-form">
 					<input type="text" id="bosHistFilterInput" placeholder="Search history...">
@@ -1318,9 +1278,7 @@
 		libraryModal.classList.remove("open");
 	});
 
-	// ============================================================================
-	// Settings Modal (Search Engine Editor + Bubble Search Settings)
-	// ============================================================================
+	// Settings Modal
 	const settingsModal = document.createElement("div");
 	settingsModal.id = "bosSettingsModal";
 	settingsModal.className = "bos-browser-modal";
@@ -1659,7 +1617,7 @@
 	});
 
 	// ============================================================================
-	// BrowOS Bubble Search Card (Mini Iframe in Bubble + Open in App Iframe Mode)
+	// BrowOS Bubble Search Card (Appears Only After Browser Is First Opened)
 	// ============================================================================
 	let lastBubbleTarget = "";
 
@@ -1674,7 +1632,6 @@
 	function buildBubbleSearchHtml() {
 		const activeEng = getActiveBubbleEngine();
 		const engineName = escapeHtml(activeEng.name);
-		const engineUrl = escapeHtml(activeEng.url);
 
 		return `
 			<div style="display:flex;flex-direction:column;gap:7px;">
@@ -1802,6 +1759,7 @@
 	}
 
 	function syncBubbleSearchCard() {
+		if (!browserHasOpenedOnce) return;
 		const api = window.browosApi;
 		if (!api || !api.bubble) return;
 
@@ -1827,7 +1785,6 @@
 
 		const resolved = resolveQueryOrUrl(rawQueryOrUrl || lastBubbleTarget, engineKey);
 
-		// Ensure Browser window is open and visible
 		if (typeof launchApp === "function") {
 			launchApp("browser");
 		} else {
@@ -1835,7 +1792,6 @@
 			browserWindow.classList.remove("minimized");
 		}
 
-		// Force in-app iframe rendering mode (not new tab)
 		if (settings.openMode !== "iframe") {
 			settings.openMode = "iframe";
 			saveSettings();
@@ -1849,7 +1805,6 @@
 		lastBubbleTarget = "";
 	}
 
-	// Hook sdkSendBubbleAction so Bubble Search actions open in-app iframe mode & log history
 	function installBubbleActionBridge() {
 		if (typeof window.sdkSendBubbleAction !== "function" || window.sdkSendBubbleAction.__bosBrowserHooked) {
 			return false;
@@ -1874,16 +1829,19 @@
 		return true;
 	}
 
-	if (!installBubbleActionBridge()) {
-		window.addEventListener("load", () => {
+	function markBrowserOpenedIfVisible() {
+		if (!browserHasOpenedOnce && browserWindow.classList.contains("show")) {
+			browserHasOpenedOnce = true;
 			installBubbleActionBridge();
 			syncBubbleSearchCard();
-		});
+		}
 	}
 
-	// ============================================================================
-	// Main Home Search / Launch Handler
-	// ============================================================================
+	new MutationObserver(markBrowserOpenedIfVisible).observe(browserWindow, {
+		attributes: true,
+		attributeFilter: ["class"],
+	});
+
 	function openBrowserSearch() {
 		const text = browserInput.value.trim();
 		if (text === "") return;
@@ -1909,13 +1867,8 @@
 		}
 	});
 
-	// Initial Render
 	renderEngines();
 	renderHomeBookmarksBar();
 	syncModeUI();
-	syncBubbleSearchCard();
-	setTimeout(() => {
-		installBubbleActionBridge();
-		syncBubbleSearchCard();
-	}, 400);
+	markBrowserOpenedIfVisible();
 })();
