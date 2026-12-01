@@ -1,861 +1,617 @@
-const ROOT_PIN = "3210123";
-const MODS_STORAGE_KEY = "browos-root-mods";
-const BACKUP_SUFFIX = "__browos_clean_bak";
-const INJECT_START = "/* BROWOS-ROOT-MOD:START */";
-const INJECT_END = "/* BROWOS-ROOT-MOD:END */";
-const HTML_INJECT_START = "<!-- BROWOS-ROOT-MOD:START -->";
-const HTML_INJECT_END = "<!-- BROWOS-ROOT-MOD:END -->";
+// BrowOS Root & Mod Manager — Fixed Collapsible Folder Tree, Mod Groups, .browmod Import/Export & ASCII Patching Reboot
 
-const DEFAULT_MODS = [
-	{
-		id: "mod-oled-black",
-		name: "OLED Pitch-Black UI",
-		targetPath: "index.html",
-		mode: "inject",
-		enabled: true,
-		css: `.taskbar, .start-menu, .apps-panel, .context-menu, .app-window, .window-header {
-	background: #000000 !important;
-	border-color: #1f1f27 !important;
-}`,
-		js: `console.log("[BrowOS Root] OLED Pitch-Black UI active");`,
-	},
-];
+(function () {
+	const ROOT_ENABLED_KEY = "browos-root-enabled";
+	const MODS_STORE_KEY = "browos-mods-v2";
+	const MOD_GROUPS_KEY = "browos-mod-groups-v1";
+	const CUSTOM_VFS_FILES_KEY = "browos-mod-custom-files-v1";
 
-let mods = loadMods();
-let selectedModId = mods[0] ? mods[0].id : null;
-let activeEditorTab = "js";
-let lastCopiedPath = "";
-let cachedEntries = []; // { cacheName, cache, request, url, relPath }
-let selectedCacheEntry = null;
-let warningAcknowledged = false;
-let currentPreviewObjectUrl = null;
-
-// --- 1. PIN AUTHENTICATION ---
-const pinOverlay = document.getElementById("pinOverlay");
-const pinForm = document.getElementById("pinForm");
-const pinInput = document.getElementById("pinInput");
-const pinError = document.getElementById("pinError");
-
-if (sessionStorage.getItem("browos-root-unlocked") === "1") {
-	pinOverlay.hidden = true;
-}
-
-pinForm.addEventListener("submit", (e) => {
-	e.preventDefault();
-	if (pinInput.value.trim() === ROOT_PIN) {
-		sessionStorage.setItem("browos-root-unlocked", "1");
-		pinOverlay.hidden = true;
-		pinError.hidden = true;
-	} else {
-		pinError.hidden = false;
-		pinInput.value = "";
-		pinInput.focus();
-	}
-});
-
-// --- 2. CONFIRMATION / WARNING DIALOG ---
-const confirmOverlay = document.getElementById("confirmOverlay");
-const confirmBadge = document.getElementById("confirmBadge");
-const confirmTitle = document.getElementById("confirmTitle");
-const confirmMessage = document.getElementById("confirmMessage");
-const confirmCancelBtn = document.getElementById("confirmCancelBtn");
-const confirmProceedBtn = document.getElementById("confirmProceedBtn");
-
-function askConfirmation({ badge, title, message, proceedText }) {
-	return new Promise((resolve) => {
-		confirmBadge.textContent = badge || "WARNING";
-		confirmTitle.textContent = title || "Are you sure?";
-		confirmMessage.textContent = message;
-		confirmProceedBtn.textContent = proceedText || "Continue";
-		confirmOverlay.hidden = false;
-
-		function cleanup(result) {
-			confirmOverlay.hidden = true;
-			confirmCancelBtn.removeEventListener("click", onCancel);
-			confirmProceedBtn.removeEventListener("click", onProceed);
-			resolve(result);
+	function loadJson(key, fallback) {
+		try {
+			const raw = localStorage.getItem(key);
+			if (!raw) return fallback;
+			const parsed = JSON.parse(raw);
+			return parsed !== null ? parsed : fallback;
+		} catch (e) {
+			return fallback;
 		}
-
-		function onCancel() { cleanup(false); }
-		function onProceed() { cleanup(true); }
-
-		confirmCancelBtn.addEventListener("click", onCancel);
-		confirmProceedBtn.addEventListener("click", onProceed);
-	});
-}
-
-// --- 3. ROOTING ANIMATION OVERLAY ---
-const bootAnimOverlay = document.getElementById("bootAnimOverlay");
-const animTitle = document.getElementById("animTitle");
-const animProgress = document.getElementById("animProgress");
-const animLog = document.getElementById("animLog");
-
-function sleep(ms) {
-	return new Promise((r) => setTimeout(r, ms));
-}
-
-async function runBootAnimation(title, steps) {
-	animTitle.textContent = title;
-	animProgress.style.width = "0%";
-	animLog.innerHTML = "";
-	bootAnimOverlay.hidden = false;
-
-	for (let i = 0; i < steps.length; i++) {
-		const line = document.createElement("div");
-		line.textContent = "> " + steps[i];
-		animLog.appendChild(line);
-		animLog.scrollTop = animLog.scrollHeight;
-		animProgress.style.width = Math.round(((i + 1) / steps.length) * 100) + "%";
-		await sleep(240);
-	}
-}
-
-// --- 4. SDK & HELPERS ---
-const bannerEl = document.getElementById("banner");
-const statusDot = document.getElementById("statusDot");
-const statusText = document.getElementById("statusText");
-const cacheNameEl = document.getElementById("cacheName");
-const sdkStatusEl = document.getElementById("sdkStatus");
-const unrootBtn = document.getElementById("unrootBtn");
-
-function showBanner(text) {
-	bannerEl.textContent = text;
-	bannerEl.hidden = false;
-	clearTimeout(showBanner._timer);
-	showBanner._timer = setTimeout(() => {
-		bannerEl.hidden = true;
-	}, 4500);
-}
-
-function notifyOS(title, msg) {
-	if (typeof BrowOS !== "undefined" && BrowOS.available) {
-		BrowOS.notify(title, msg).catch(() => {});
-	}
-}
-
-if (typeof BrowOS !== "undefined" && BrowOS.available) {
-	sdkStatusEl.textContent = "Connected";
-	BrowOS.ready
-		.then((info) => {
-			if (info && info.theme) document.body.dataset.theme = info.theme;
-			if (info && info.accent) document.documentElement.style.setProperty("--accent", info.accent);
-		})
-		.catch(() => {});
-} else {
-	sdkStatusEl.textContent = "Standalone";
-}
-
-// Navigation tabs (Cache Explorer vs Mod Patcher)
-document.querySelectorAll(".nav-pill").forEach((pill) => {
-	pill.addEventListener("click", () => {
-		document.querySelectorAll(".nav-pill").forEach((p) => p.classList.remove("active"));
-		document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-		pill.classList.add("active");
-		document.getElementById(pill.dataset.view).classList.add("active");
-	});
-});
-
-// --- 5. REAL CACHE FILE EXPLORER ---
-const baseRootUrl = new URL("../../", window.location.href).href;
-
-function toRelativePath(fullUrl) {
-	if (fullUrl.startsWith(baseRootUrl)) {
-		const rel = fullUrl.slice(baseRootUrl.length).split("?")[0];
-		return rel === "" ? "index.html" : rel;
-	}
-	try {
-		const u = new URL(fullUrl);
-		return u.pathname.replace(/^\/+/, "") || "index.html";
-	} catch (e) {
-		return fullUrl;
-	}
-}
-
-function isImagePathOrType(relPath, contentType) {
-	return (
-		(contentType && contentType.startsWith("image/")) ||
-		/\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i.test(relPath)
-	);
-}
-
-function guessImageMime(filename) {
-	const lower = filename.toLowerCase();
-	if (lower.endsWith(".svg")) return "image/svg+xml";
-	if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-	if (lower.endsWith(".webp")) return "image/webp";
-	if (lower.endsWith(".gif")) return "image/gif";
-	if (lower.endsWith(".ico")) return "image/x-icon";
-	return "image/png";
-}
-
-async function scanOfflineCache() {
-	cachedEntries = [];
-	if (!("caches" in window)) {
-		statusText.textContent = "Cache API unavailable";
-		return;
 	}
 
-	const names = await caches.keys();
-	if (names.length === 0) {
-		statusDot.className = "status-dot unpatched";
-		statusText.textContent = "Offline PWA cache empty — reload BrowOS once";
-		cacheNameEl.textContent = "None";
-		renderFileTree();
-		return;
+	function saveJson(key, val) {
+		try {
+			localStorage.setItem(key, JSON.stringify(val));
+		} catch (e) {}
 	}
 
-	cacheNameEl.textContent = names[0];
-	let hasAnyBackup = false;
-	let hasAnyPatch = false;
+	let isRooted = localStorage.getItem(ROOT_ENABLED_KEY) === "1";
+	let modsList = loadJson(MODS_STORE_KEY, []);
+	if (!Array.isArray(modsList)) modsList = [];
 
-	for (const name of names) {
-		const cache = await caches.open(name);
-		const requests = await cache.keys();
+	let modGroups = loadJson(MOD_GROUPS_KEY, ["General"]);
+	if (!Array.isArray(modGroups) || !modGroups.length) modGroups = ["General"];
 
-		for (const req of requests) {
-			if (req.url.endsWith(BACKUP_SUFFIX)) {
-				hasAnyBackup = true;
-				continue;
-			}
-			const relPath = toRelativePath(req.url);
-			cachedEntries.push({
-				cacheName: name,
-				cache,
-				request: req,
-				url: req.url,
-				relPath,
-			});
+	let customVfsFiles = loadJson(CUSTOM_VFS_FILES_KEY, {});
+	if (!customVfsFiles || typeof customVfsFiles !== "object") customVfsFiles = {};
 
-			if (relPath === "index.html" || relPath.endsWith(".js") || relPath.endsWith(".css")) {
+	// Persistent folder open/collapsed state so re-renders never break folder minimization
+	const expandedFolders = new Set(["/", "js", "css", "apps"]);
+
+	function persistAll() {
+		saveJson(MODS_STORE_KEY, modsList);
+		saveJson(MOD_GROUPS_KEY, modGroups);
+		saveJson(CUSTOM_VFS_FILES_KEY, customVfsFiles);
+	}
+
+	function cleanRelPath(raw) {
+		return String(raw || "")
+			.trim()
+			.replace(/^\/+/, "")
+			.replace(/\/+/g, "/");
+	}
+
+	// Automatically ensures target file & its parent folders exist in the virtual mod tree
+	function ensureTargetPathExists(rawPath, initialContent) {
+		const clean = cleanRelPath(rawPath);
+		if (!clean) return "";
+		if (!Object.prototype.hasOwnProperty.call(customVfsFiles, clean)) {
+			customVfsFiles[clean] = typeof initialContent === "string" ? initialContent : "// Custom BrowOS mod target: " + clean + "\n";
+		} else if (typeof initialContent === "string") {
+			customVfsFiles[clean] = initialContent;
+		}
+		const parts = clean.split("/");
+		let acc = "";
+		for (let i = 0; i < parts.length - 1; i++) {
+			acc = acc ? acc + "/" + parts[i] : parts[i];
+			expandedFolders.add(acc);
+		}
+		persistAll();
+		return clean;
+	}
+
+	// Execute enabled JS/CSS mods on boot if rooted
+	function applyActiveModsOnBoot() {
+		if (!isRooted) return;
+		modsList.forEach((mod) => {
+			if (!mod || !mod.enabled || !mod.content) return;
+			const target = cleanRelPath(mod.path);
+			if (target.endsWith(".css")) {
+				const st = document.createElement("style");
+				st.dataset.browmodId = mod.id;
+				st.textContent = mod.content;
+				document.head.appendChild(st);
+			} else if (target.endsWith(".js")) {
 				try {
-					const res = await cache.match(req);
-					if (res) {
-						const txt = await res.clone().text();
-						if (txt.includes(INJECT_START) || txt.includes(HTML_INJECT_START)) {
-							hasAnyPatch = true;
-						}
-					}
-				} catch (e) {}
-			}
-		}
-	}
-
-	cachedEntries.sort((a, b) => a.relPath.localeCompare(b.relPath));
-	document.getElementById("fileCount").textContent = cachedEntries.length;
-	unrootBtn.disabled = !hasAnyBackup;
-
-	if (hasAnyPatch || hasAnyBackup) {
-		statusDot.className = "status-dot patched";
-		statusText.textContent = "Rooted • Offline Cache Active (" + cachedEntries.length + " files)";
-	} else {
-		statusDot.className = "status-dot unpatched";
-		statusText.textContent = "Stock PWA Cache (" + cachedEntries.length + " files)";
-	}
-
-	renderFileTree();
-}
-
-function renderFileTree() {
-	const treeEl = document.getElementById("fileTree");
-	const filter = document.getElementById("treeSearch").value.toLowerCase().trim();
-	treeEl.innerHTML = "";
-
-	const filtered = cachedEntries.filter((e) => e.relPath.toLowerCase().includes(filter));
-	const groups = {};
-
-	filtered.forEach((entry) => {
-		const parts = entry.relPath.split("/");
-		const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : "/";
-		if (!groups[folder]) groups[folder] = [];
-		groups[folder].push(entry);
-	});
-
-	Object.keys(groups)
-		.sort()
-		.forEach((folderName) => {
-			const groupDiv = document.createElement("div");
-			groupDiv.className = "folder-group";
-
-			const titleDiv = document.createElement("div");
-			titleDiv.className = "folder-title";
-			titleDiv.textContent = "▾ " + folderName;
-			titleDiv.addEventListener("click", () => {
-				groupDiv.classList.toggle("collapsed");
-				titleDiv.textContent = (groupDiv.classList.contains("collapsed") ? "▸ " : "▾ ") + folderName;
-			});
-
-			const childrenDiv = document.createElement("div");
-			childrenDiv.className = "folder-children";
-
-			groups[folderName].forEach((entry) => {
-				const fileName = entry.relPath.split("/").pop();
-				const row = document.createElement("div");
-				row.className =
-					"tree-file" + (selectedCacheEntry && selectedCacheEntry.url === entry.url ? " active" : "");
-
-				const nameSpan = document.createElement("span");
-				nameSpan.className = "tree-file-name";
-				nameSpan.textContent = fileName;
-
-				row.appendChild(nameSpan);
-				row.addEventListener("click", () => inspectCacheEntry(entry));
-				childrenDiv.appendChild(row);
-			});
-
-			groupDiv.append(titleDiv, childrenDiv);
-			treeEl.appendChild(groupDiv);
-		});
-}
-
-async function inspectCacheEntry(entry) {
-	selectedCacheEntry = entry;
-	renderFileTree();
-
-	document.getElementById("selectedFilePath").textContent = entry.relPath;
-	document.getElementById("copyPathBtn").disabled = false;
-	document.getElementById("useInModBtn").disabled = false;
-	document.getElementById("replaceFileInput").disabled = false;
-	document.getElementById("replaceUploadLabel").classList.remove("disabled");
-
-	const previewEl = document.getElementById("filePreview");
-	const imgBox = document.getElementById("imagePreviewBox");
-	const imgEl = document.getElementById("imagePreviewImg");
-	const metaEl = document.getElementById("fileMeta");
-
-	if (currentPreviewObjectUrl) {
-		URL.revokeObjectURL(currentPreviewObjectUrl);
-		currentPreviewObjectUrl = null;
-	}
-
-	try {
-		const res = await entry.cache.match(entry.request);
-		if (!res) {
-			imgBox.hidden = true;
-			previewEl.hidden = false;
-			previewEl.value = "File missing in cache.";
-			return;
-		}
-
-		const contentType = res.headers.get("Content-Type") || "";
-		const isImage = isImagePathOrType(entry.relPath, contentType);
-		const blob = await res.clone().blob();
-		const sizeKB = (blob.size / 1024).toFixed(1);
-		const isPatched = await entry.cache.match(entry.url + BACKUP_SUFFIX);
-
-		if (isImage) {
-			const typedBlob = blob.type ? blob : new Blob([blob], { type: guessImageMime(entry.relPath) });
-			currentPreviewObjectUrl = URL.createObjectURL(typedBlob);
-			imgEl.src = currentPreviewObjectUrl;
-			imgBox.hidden = false;
-			previewEl.hidden = true;
-
-			imgEl.onload = () => {
-				metaEl.textContent =
-					`Cache: ${entry.cacheName} • Image: ${imgEl.naturalWidth}×${imgEl.naturalHeight}px • Size: ${sizeKB} KB` +
-					(isPatched ? " • [MODIFIED]" : "");
-			};
-		} else {
-			imgBox.hidden = true;
-			previewEl.hidden = false;
-			metaEl.textContent =
-				`Cache: ${entry.cacheName} • Type: ${contentType || "text/plain"} • Size: ${sizeKB} KB` +
-				(isPatched ? " • [MODIFIED]" : "");
-			previewEl.value = await res.text();
-		}
-	} catch (err) {
-		imgBox.hidden = true;
-		previewEl.hidden = false;
-		previewEl.value = "Error reading cached file: " + err.message;
-	}
-}
-
-document.getElementById("treeSearch").addEventListener("input", renderFileTree);
-document.getElementById("refreshCacheBtn").addEventListener("click", scanOfflineCache);
-
-document.getElementById("copyPathBtn").addEventListener("click", async () => {
-	if (!selectedCacheEntry) return;
-	lastCopiedPath = selectedCacheEntry.relPath;
-	try {
-		await navigator.clipboard.writeText(lastCopiedPath);
-	} catch (e) {}
-	showBanner("Copied path: " + lastCopiedPath);
-});
-
-document.getElementById("useInModBtn").addEventListener("click", () => {
-	if (!selectedCacheEntry) return;
-	lastCopiedPath = selectedCacheEntry.relPath;
-	document.getElementById("modTargetInput").value = lastCopiedPath;
-
-	const mod = getSelectedMod();
-	if (mod && isImagePathOrType(lastCopiedPath, "")) {
-		mod.targetPath = lastCopiedPath;
-		mod.mode = "replace";
-		persistMods();
-		loadModIntoEditor();
-		renderModList();
-	}
-
-	document.querySelector('.nav-pill[data-view="modsView"]').click();
-	showBanner("Target set to: " + lastCopiedPath);
-});
-
-// Direct file / image replacement from Cache Explorer
-document.getElementById("replaceFileInput").addEventListener("change", async (e) => {
-	const file = e.target.files[0];
-	e.target.value = "";
-	if (!file || !selectedCacheEntry) return;
-
-	const ok = await askConfirmation({
-		badge: "ROOT OVERWRITE WARNING",
-		title: "Overwrite Cached System File?",
-		message: `You are about to replace "${selectedCacheEntry.relPath}" inside the offline PWA cache with "${file.name}". If the file is broken, BrowOS may fail to boot and you will need to Clear Site Data (Reset). Continue?`,
-		proceedText: "Overwrite File",
-	});
-
-	if (!ok) return;
-
-	const origRes = await selectedCacheEntry.cache.match(selectedCacheEntry.request);
-	const backupUrl = selectedCacheEntry.url + BACKUP_SUFFIX;
-	if (origRes && !(await selectedCacheEntry.cache.match(backupUrl))) {
-		await selectedCacheEntry.cache.put(backupUrl, origRes.clone());
-	}
-
-	const headers = new Headers(origRes ? origRes.headers : {});
-	const mime = file.type || (isImagePathOrType(selectedCacheEntry.relPath, "") ? guessImageMime(selectedCacheEntry.relPath) : "");
-	if (mime) headers.set("Content-Type", mime);
-
-	const buf = await file.arrayBuffer();
-	await selectedCacheEntry.cache.put(
-		selectedCacheEntry.request,
-		new Response(buf, { status: 200, statusText: "OK", headers })
-	);
-
-	notifyOS("BrowOS Root", "Replaced " + selectedCacheEntry.relPath);
-	showBanner("Replaced " + selectedCacheEntry.relPath + " in offline cache!");
-	await scanOfflineCache();
-	await inspectCacheEntry(selectedCacheEntry);
-});
-
-// --- 6. MOD PATCHER ---
-function loadMods() {
-	try {
-		const raw = JSON.parse(localStorage.getItem(MODS_STORAGE_KEY));
-		if (Array.isArray(raw) && raw.length > 0) return raw;
-	} catch (e) {}
-	return JSON.parse(JSON.stringify(DEFAULT_MODS));
-}
-
-function persistMods() {
-	localStorage.setItem(MODS_STORAGE_KEY, JSON.stringify(mods));
-}
-
-function getSelectedMod() {
-	return mods.find((m) => m.id === selectedModId) || null;
-}
-
-function fileToDataUrl(file) {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(reader.result);
-		reader.onerror = reject;
-		reader.readAsDataURL(file);
-	});
-}
-
-function saveEditorToMemory() {
-	const mod = getSelectedMod();
-	if (!mod) return;
-	mod.name = document.getElementById("modNameInput").value.trim() || "Untitled Mod";
-	mod.targetPath = document.getElementById("modTargetInput").value.trim() || "index.html";
-	mod.mode = document.getElementById("modModeSelect").value;
-	mod.enabled = document.getElementById("modEnabledInput").checked;
-	if (!mod.binaryDataUrl) {
-		mod[activeEditorTab] = document.getElementById("codeEditor").value;
-	}
-}
-
-function renderModList() {
-	const listEl = document.getElementById("modList");
-	listEl.innerHTML = "";
-
-	mods.forEach((mod) => {
-		const item = document.createElement("div");
-		item.className = "mod-item" + (mod.id === selectedModId ? " active" : "");
-
-		const left = document.createElement("div");
-		left.style.minWidth = "0";
-
-		const title = document.createElement("div");
-		title.className = "mod-item-title";
-		title.textContent = mod.name;
-
-		const meta = document.createElement("div");
-		meta.className = "mod-item-meta";
-		meta.textContent = `${mod.targetPath} (${mod.binaryDataUrl ? "image" : mod.mode})`;
-
-		left.append(title, meta);
-
-		const badge = document.createElement("span");
-		badge.className = "mod-badge" + (mod.enabled ? " on" : "");
-		badge.textContent = mod.enabled ? "ON" : "OFF";
-
-		item.append(left, badge);
-		item.addEventListener("click", () => {
-			saveEditorToMemory();
-			persistMods();
-			selectedModId = mod.id;
-			loadModIntoEditor();
-			renderModList();
-		});
-
-		listEl.appendChild(item);
-	});
-}
-
-function loadModIntoEditor() {
-	const mod = getSelectedMod();
-	const nameEl = document.getElementById("modNameInput");
-	const targetEl = document.getElementById("modTargetInput");
-	const modeEl = document.getElementById("modModeSelect");
-	const enabledEl = document.getElementById("modEnabledInput");
-	const codeEl = document.getElementById("codeEditor");
-	const tabsEl = document.getElementById("editorTabs");
-	const modImgBox = document.getElementById("modImagePreviewBox");
-	const modImgEl = document.getElementById("modImagePreviewImg");
-	const modImgInfo = document.getElementById("modImageInfo");
-
-	if (!mod) {
-		nameEl.value = "";
-		targetEl.value = "";
-		codeEl.value = "";
-		codeEl.hidden = false;
-		modImgBox.hidden = true;
-		return;
-	}
-
-	nameEl.value = mod.name;
-	targetEl.value = mod.targetPath || "index.html";
-	modeEl.value = mod.mode || "inject";
-	enabledEl.checked = Boolean(mod.enabled);
-
-	if (mod.binaryDataUrl && mod.mode === "replace") {
-		tabsEl.style.display = "none";
-		codeEl.hidden = true;
-		modImgBox.hidden = false;
-		modImgEl.src = mod.binaryDataUrl;
-		modImgInfo.textContent = mod.binaryLabel || "Binary image asset ready for cache replacement";
-		return;
-	}
-
-	modImgBox.hidden = true;
-	codeEl.hidden = false;
-
-	if (mod.mode === "replace") {
-		tabsEl.style.display = "none";
-		activeEditorTab = "js";
-		codeEl.placeholder = "// Paste full replacement file content or click 'Load Image / File…'";
-	} else {
-		tabsEl.style.display = "flex";
-		codeEl.placeholder = "// Write JS or CSS to inject/append into target file…";
-	}
-
-	codeEl.value = mod[activeEditorTab] || "";
-}
-
-document.getElementById("modModeSelect").addEventListener("change", () => {
-	const mod = getSelectedMod();
-	if (mod && document.getElementById("modModeSelect").value !== "replace") {
-		delete mod.binaryDataUrl;
-		delete mod.binaryMime;
-		delete mod.binaryLabel;
-	}
-	saveEditorToMemory();
-	loadModIntoEditor();
-	renderModList();
-});
-
-document.querySelectorAll(".tab").forEach((btn) => {
-	btn.addEventListener("click", () => {
-		saveEditorToMemory();
-		persistMods();
-		document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-		btn.classList.add("active");
-		activeEditorTab = btn.dataset.tab;
-		loadModIntoEditor();
-	});
-});
-
-document.getElementById("pastePathBtn").addEventListener("click", async () => {
-	let text = lastCopiedPath;
-	try {
-		const clip = await navigator.clipboard.readText();
-		if (clip) text = clip.trim();
-	} catch (e) {}
-
-	if (text) {
-		document.getElementById("modTargetInput").value = text;
-		const mod = getSelectedMod();
-		if (mod && isImagePathOrType(text, "")) {
-			mod.targetPath = text;
-			mod.mode = "replace";
-			loadModIntoEditor();
-		} else {
-			saveEditorToMemory();
-		}
-		renderModList();
-		showBanner("Pasted path: " + text);
-	} else {
-		showBanner("No path copied yet — copy a file path in Cache Explorer first.");
-	}
-});
-
-document.getElementById("loadModFileInput").addEventListener("change", async (e) => {
-	const file = e.target.files[0];
-	e.target.value = "";
-	if (!file) return;
-
-	const mod = getSelectedMod();
-	if (!mod) return;
-
-	if (isImagePathOrType(file.name, file.type)) {
-		const dataUrl = await fileToDataUrl(file);
-		mod.mode = "replace";
-		mod.binaryDataUrl = dataUrl;
-		mod.binaryMime = file.type || guessImageMime(file.name);
-		mod.binaryLabel = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-		persistMods();
-		loadModIntoEditor();
-		renderModList();
-		showBanner(`Loaded image "${file.name}" for cache replacement.`);
-	} else {
-		delete mod.binaryDataUrl;
-		delete mod.binaryMime;
-		delete mod.binaryLabel;
-		const content = await file.text();
-		document.getElementById("codeEditor").value = content;
-		saveEditorToMemory();
-		persistMods();
-		loadModIntoEditor();
-		renderModList();
-		showBanner(`Loaded "${file.name}" into editor.`);
-	}
-});
-
-document.getElementById("newModBtn").addEventListener("click", () => {
-	saveEditorToMemory();
-	const target = lastCopiedPath || "index.html";
-	const isImg = isImagePathOrType(target, "");
-	const id = "mod-" + Date.now();
-	mods.push({
-		id,
-		name: (isImg ? "Image Mod " : "Custom Patch ") + (mods.length + 1),
-		targetPath: target,
-		mode: isImg ? "replace" : "inject",
-		enabled: true,
-		js: isImg ? "" : `console.log("Custom patch loaded!");`,
-		css: ``,
-	});
-	selectedModId = id;
-	persistMods();
-	renderModList();
-	loadModIntoEditor();
-});
-
-document.getElementById("deleteModBtn").addEventListener("click", () => {
-	if (!selectedModId) return;
-	mods = mods.filter((m) => m.id !== selectedModId);
-	selectedModId = mods[0] ? mods[0].id : null;
-	persistMods();
-	renderModList();
-	loadModIntoEditor();
-});
-
-document.getElementById("saveModBtn").addEventListener("click", () => {
-	saveEditorToMemory();
-	persistMods();
-	renderModList();
-	showBanner("Module saved.");
-});
-
-document.getElementById("modEnabledInput").addEventListener("change", () => {
-	saveEditorToMemory();
-	persistMods();
-	renderModList();
-});
-
-// --- 7. APPLY ALL MODS TO OFFLINE CACHE & REBOOT ---
-function buildInjectPayload(mod) {
-	const safeCheck = `if (new URLSearchParams(location.search).get("safemode") === "1") return;`;
-	const cssBlock =
-		mod.css && mod.css.trim()
-			? `(function(){var s=document.createElement("style");s.textContent=${JSON.stringify(mod.css)};document.head.appendChild(s);})();`
-			: "";
-	const jsBlock = mod.js && mod.js.trim() ? mod.js : "";
-	return `(function(){\n${safeCheck}\ntry{\n${cssBlock}\n${jsBlock}\n}catch(e){console.error("[RootMod:${mod.name}]",e);}\n})();`;
-}
-
-document.getElementById("applyBtn").addEventListener("click", async () => {
-	saveEditorToMemory();
-	persistMods();
-
-	if (!warningAcknowledged) {
-		const agreed = await askConfirmation({
-			badge: "DANGER • ROOT ACCESS",
-			title: "Modify Offline PWA System Files?",
-			message:
-				"Root patching directly alters cached BrowOS HTML/JS/CSS/Image files. If a faulty script breaks the desktop interface, the ONLY way to recover is using ?safemode=1 or performing a full browser Clear Site Data (Reset). Do you want to proceed?",
-			proceedText: "Yes, Patch & Reboot",
-		});
-		if (!agreed) return;
-		warningAcknowledged = true;
-	}
-
-	await scanOfflineCache();
-	if (cachedEntries.length === 0) {
-		showBanner("Offline PWA cache is empty. Reload BrowOS first.");
-		return;
-	}
-
-	const enabledMods = mods.filter((m) => m.enabled);
-	const steps = [
-		"Mounting PWA CacheStorage (" + cachedEntries[0].cacheName + ")…",
-		"Verifying clean system backups…",
-		`Applying ${enabledMods.length} enabled module(s)…`,
-		"Flushing modified assets to Service Worker cache…",
-		"Rebooting BrowOS shell…",
-	];
-
-	// Group mods by targetPath
-	const modsByPath = {};
-	enabledMods.forEach((mod) => {
-		const p = (mod.targetPath || "index.html").replace(/^\/+/, "");
-		if (!modsByPath[p]) modsByPath[p] = [];
-		modsByPath[p].push(mod);
-	});
-
-	// Restore any previously patched files to clean backup first
-	for (const entry of cachedEntries) {
-		const backupUrl = entry.url + BACKUP_SUFFIX;
-		const bakRes = await entry.cache.match(backupUrl);
-		if (bakRes) {
-			await entry.cache.put(entry.request, bakRes.clone());
-		}
-	}
-
-	// Apply mods to each targeted file
-	for (const [targetPath, pathMods] of Object.entries(modsByPath)) {
-		const entry = cachedEntries.find((e) => e.relPath === targetPath);
-		if (!entry) continue;
-
-		const origRes = await entry.cache.match(entry.request);
-		if (!origRes) continue;
-
-		const backupUrl = entry.url + BACKUP_SUFFIX;
-		if (!(await entry.cache.match(backupUrl))) {
-			await entry.cache.put(backupUrl, origRes.clone());
-		}
-
-		// Binary image replacement takes precedence on that target path
-		const binaryMod = [...pathMods].reverse().find((m) => m.mode === "replace" && m.binaryDataUrl);
-		if (binaryMod) {
-			const dataRes = await fetch(binaryMod.binaryDataUrl);
-			const blob = await dataRes.blob();
-			const headers = new Headers(origRes.headers);
-			headers.set("Content-Type", binaryMod.binaryMime || blob.type || guessImageMime(targetPath));
-			await entry.cache.put(entry.request, new Response(blob, { status: 200, statusText: "OK", headers }));
-			continue;
-		}
-
-		let content = await origRes.text();
-		const isHtml = targetPath.endsWith(".html");
-
-		for (const mod of pathMods) {
-			const payload = buildInjectPayload(mod);
-			if (mod.mode === "replace") {
-				content = mod.js || "";
-			} else if (mod.mode === "append") {
-				content += isHtml
-					? `\n${HTML_INJECT_START}\n<script>\n${payload}\n</script>\n${HTML_INJECT_END}\n`
-					: `\n${INJECT_START}\n${payload}\n${INJECT_END}\n`;
-			} else {
-				if (isHtml) {
-					const tag = `\n${HTML_INJECT_START}\n<script>\n${payload}\n</script>\n${HTML_INJECT_END}\n`;
-					content = content.includes("</body>") ? content.replace("</body>", tag + "</body>") : content + tag;
-				} else {
-					content += `\n${INJECT_START}\n${payload}\n${INJECT_END}\n`;
+					new Function(mod.content)();
+				} catch (err) {
+					console.warn("[BrowMod] Error in " + mod.name + ":", err);
 				}
 			}
+		});
+	}
+
+	applyActiveModsOnBoot();
+
+	// ============================================================================
+	// Figlet ASCII Art Rooting & Patching Screen + Auto-Reboot
+	// ============================================================================
+	const ASCII_BANNERS = {
+		rooting: [
+			" ____   ___   ___ _____ ___ _   _  ____ ",
+			"|  _ \\ / _ \\ / _ \\_   _|_ _| \\ | |/ ___|",
+			"| |_) | | | | | | || |  | ||  \\| | |  _ ",
+			"|  _ <| |_| | |_| || |  | || |\\  | |_| |",
+			"|_| \\_\\\\___/ \\___/ |_| |___|_| \\_|\\____|",
+		].join("\n"),
+		patching: [
+			" ____   _  _____ ____ _   _ ___ _   _  ____ ",
+			"|  _ \\ / \\|_   _/ ___| | | |_ _| \\ | |/ ___|",
+			"| |_) / _ \\ | || |   | |_| || ||  \\| | |  _ ",
+			"|  __/ ___ \\| || |___|  _  || || |\\  | |_| |",
+			"|_| /_/   \\_\\_| \\____|_| |_|___|_| \\_|\\____|",
+		].join("\n"),
+	};
+
+	function runFigletRebootSequence(mode, lines) {
+		const overlay = document.createElement("div");
+		overlay.style.cssText =
+			"position:fixed;inset:0;z-index:999999;background:#050608;color:#4ade80;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:flex;flex-direction:column;justify-content:center;padding:28px;box-sizing:border-box;overflow:hidden;";
+
+		const bannerPre = document.createElement("pre");
+		bannerPre.style.cssText =
+			"margin:0 0 18px;font-size:clamp(9px,2.1vw,15px);line-height:1.15;color:#a855f7;text-shadow:0 0 18px rgba(168,85,247,0.45);overflow-x:auto;";
+		bannerPre.textContent = mode === "root" ? ASCII_BANNERS.rooting : ASCII_BANNERS.patching;
+
+		const logBox = document.createElement("div");
+		logBox.style.cssText =
+			"display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45;max-width:680px;";
+
+		overlay.append(bannerPre, logBox);
+		document.body.appendChild(overlay);
+
+		let step = 0;
+		function nextLog() {
+			if (step < lines.length) {
+				const row = document.createElement("div");
+				row.textContent = lines[step];
+				if (lines[step].startsWith("[WARN]")) row.style.color = "#fbbf24";
+				else if (lines[step].startsWith("[BOOT]")) row.style.color = "#38bdf8";
+				logBox.appendChild(row);
+				step++;
+				setTimeout(nextLog, 320);
+			} else {
+				setTimeout(() => {
+					location.reload();
+				}, 550);
+			}
+		}
+		nextLog();
+	}
+
+	// ============================================================================
+	// Build Collapsible Folder Tree Data
+	// ============================================================================
+	function getKnownSystemPaths() {
+		const basePaths = [
+			"index.html",
+			"sw.js",
+			"manifest.webmanifest",
+			"css/base.css",
+			"css/taskbar.css",
+			"css/windows.css",
+			"css/settings.css",
+			"js/main.js",
+			"js/os-api.js",
+			"js/taskbar.js",
+			"js/browser.js",
+			"js/clock-app.js",
+			"js/profiles.js",
+			"js/builtin-updates.js",
+			"apps/terminal/app.js",
+			"apps/codeeditor/codeeditor.js",
+			"apps/browchat/app.js",
+		];
+
+		const allSet = new Set(basePaths);
+		Object.keys(customVfsFiles).forEach((p) => {
+			if (cleanRelPath(p)) allSet.add(cleanRelPath(p));
+		});
+		modsList.forEach((m) => {
+			if (m && m.path) allSet.add(cleanRelPath(m.path));
+		});
+		return Array.from(allSet).sort();
+	}
+
+	function buildFolderTree(paths) {
+		const root = { name: "/", path: "/", type: "folder", children: {} };
+		paths.forEach((fullPath) => {
+			const parts = fullPath.split("/").filter(Boolean);
+			let cursor = root;
+			let acc = "";
+			for (let i = 0; i < parts.length; i++) {
+				const part = parts[i];
+				acc = acc ? acc + "/" + part : part;
+				const isFile = i === parts.length - 1;
+				if (!cursor.children[part]) {
+					cursor.children[part] = {
+						name: part,
+						path: acc,
+						type: isFile ? "file" : "folder",
+						children: {},
+					};
+				}
+				cursor = cursor.children[part];
+			}
+		});
+		return root;
+	}
+
+	// ============================================================================
+	// Root & Mod Manager Window UI
+	// ============================================================================
+	function createOrOpenModManagerWindow() {
+		let win = document.getElementById("modManagerWindow");
+		if (!win) {
+			win = document.createElement("div");
+			win.id = "modManagerWindow";
+			win.className = "app-window";
+			win.dataset.appId = "modmanager";
+			win.dataset.appName = "Root & Mods";
+			win.dataset.appIcon = "icons/settings-icon.png";
+			win.style.cssText = "width:760px;height:520px;top:60px;left:110px;";
+
+			win.innerHTML = `
+				<div class="window-header">
+					<div class="window-title">
+						<img src="icons/settings-icon.png" alt="">
+						<span>Root &amp; Mod Manager</span>
+					</div>
+					<div class="window-controls">
+						<button class="window-minimize">—</button>
+						<button class="window-close">×</button>
+					</div>
+				</div>
+				<div id="bosModManagerBody" style="display:flex;height:calc(100% - 46px);overflow:hidden;font-size:13px;"></div>
+			`;
+			document.querySelector(".desktop-shell").appendChild(win);
 		}
 
-		const headers = new Headers(origRes.headers);
-		await entry.cache.put(entry.request, new Response(content, { status: 200, statusText: "OK", headers }));
+		win.classList.add("show");
+		win.classList.remove("minimized");
+		win.dataset.running = "1";
+		renderModManagerUI();
 	}
 
-	notifyOS("BrowOS Root", "Offline cache patched. Rebooting…");
-	await runBootAnimation("Rooting & Patching Cache…", steps);
+	let selectedTreePath = "js/browser.js";
+	let selectedModId = null;
 
-	if (window.parent && window.parent !== window) {
-		window.parent.location.reload();
-	} else {
-		window.location.reload();
+	function renderModManagerUI() {
+		const container = document.getElementById("bosModManagerBody");
+		if (!container) return;
+
+		container.innerHTML = `
+			<!-- Left: Collapsible System & Mod File Tree -->
+			<div style="width:245px;min-width:200px;border-right:1px solid rgba(255,255,255,0.12);display:flex;flex-direction:column;background:rgba(0,0,0,0.2);">
+				<div style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;font-weight:600;">
+					<span>System Tree</span>
+					<span style="font-size:11px;padding:2px 7px;border-radius:999px;background:${isRooted ? "rgba(74,222,128,0.2)" : "rgba(248,113,113,0.2)"};color:${isRooted ? "#4ade80" : "#fca5a5"};">
+						${isRooted ? "ROOTED" : "LOCKED"}
+					</span>
+				</div>
+				<div id="bosModTreeContainer" style="flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:2px;"></div>
+				<div style="padding:8px 10px;border-top:1px solid rgba(255,255,255,0.1);display:flex;gap:6px;">
+					<button type="button" id="bosRootToggleBtn" class="app-button" style="flex:1;">
+						${isRooted ? "Unroot System" : "Root BrowOS"}
+					</button>
+				</div>
+			</div>
+
+			<!-- Right: Mod Groups, Mod Editor & .browmod Import/Export -->
+			<div style="flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto;padding:12px 14px;gap:12px;">
+				<!-- Top Toolbar: Groups + .browmod Import/Export + Apply Patch -->
+				<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.1);">
+					<div style="display:flex;flex-wrap:wrap;gap:6px;">
+						<button type="button" class="app-button" id="bosNewModBtn">+ New Mod</button>
+						<button type="button" class="app-button" id="bosNewGroupBtn">+ Group</button>
+						<button type="button" class="app-button" id="bosExportBrowmodBtn">Export .browmod</button>
+						<button type="button" class="app-button" id="bosImportBrowmodBtn">Import .browmod</button>
+						<input type="file" id="bosImportBrowmodInput" accept=".browmod,.json,application/json" hidden>
+					</div>
+					<button type="button" class="app-button" id="bosPatchRebootBtn" style="background:var(--accent,#2196f3);color:#fff;border:none;font-weight:600;">
+						Patch &amp; Reboot
+					</button>
+				</div>
+
+				<!-- Mod Groups Strip (Enable/Disable Multiple Mods with One Switch) -->
+				<div>
+					<div style="font-size:11.5px;font-weight:600;opacity:0.75;margin-bottom:6px;">MOD GROUPS (ONE-CLICK BATCH TOGGLE)</div>
+					<div id="bosModGroupsList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+				</div>
+
+				<!-- Mods List -->
+				<div>
+					<div style="font-size:11.5px;font-weight:600;opacity:0.75;margin-bottom:6px;">INSTALLED MODS (${modsList.length})</div>
+					<div id="bosInstalledModsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+				</div>
+
+				<!-- Mod Editor -->
+				<div style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);">
+					<div style="font-weight:600;font-size:12.5px;" id="bosModEditorHeading">${selectedModId ? "Edit Mod" : "Create New Mod"}</div>
+					<div style="display:flex;flex-wrap:wrap;gap:6px;">
+						<input type="text" id="bosModNameInput" placeholder="Mod name" style="flex:1;min-width:120px;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.3);color:inherit;">
+						<input type="text" id="bosModTargetInput" value="${selectedTreePath}" placeholder="Target path (creates if missing)" style="flex:1.3;min-width:150px;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.3);color:inherit;">
+						<select id="bosModGroupSelect" style="padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.3);color:inherit;"></select>
+					</div>
+					<textarea id="bosModCodeInput" rows="6" placeholder="Write JS or CSS patch code..." style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.35);color:inherit;font-family:monospace;font-size:12px;"></textarea>
+					<div style="display:flex;justify-content:flex-end;gap:8px;">
+						<button type="button" class="app-button" id="bosSaveModBtn" style="background:var(--accent,#2196f3);color:#fff;border:none;">Save Mod</button>
+					</div>
+				</div>
+			</div>
+		`;
+
+		// Render Collapsible Folder Tree
+		const treeContainer = document.getElementById("bosModTreeContainer");
+		const treeRoot = buildFolderTree(getKnownSystemPaths());
+
+		function renderTreeNode(node, depth) {
+			const entries = Object.values(node.children).sort((a, b) => {
+				if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
+				return a.name.localeCompare(b.name);
+			});
+
+			entries.forEach((child) => {
+				const row = document.createElement("div");
+				row.style.cssText =
+					"display:flex;align-items:center;gap:5px;padding:4px 6px;padding-left:" +
+					(depth * 14 + 6) +
+					"px;border-radius:6px;cursor:pointer;user-select:none;font-size:12px;" +
+					(child.type === "file" && selectedTreePath === child.path ? "background:rgba(33,150,243,0.28);font-weight:600;" : "");
+
+				if (child.type === "folder") {
+					const isOpen = expandedFolders.has(child.path);
+					row.innerHTML = `<span style="width:12px;display:inline-block;opacity:0.75;">${isOpen ? "▾" : "▸"}</span><span>📁 ${child.name}</span>`;
+					row.addEventListener("click", (e) => {
+						e.stopPropagation();
+						if (expandedFolders.has(child.path)) {
+							expandedFolders.delete(child.path);
+						} else {
+							expandedFolders.add(child.path);
+						}
+						renderModManagerUI();
+					});
+					treeContainer.appendChild(row);
+					if (isOpen) {
+						renderTreeNode(child, depth + 1);
+					}
+				} else {
+					row.innerHTML = `<span style="width:12px;display:inline-block;"></span><span>📄 ${child.name}</span>`;
+					row.addEventListener("click", (e) => {
+						e.stopPropagation();
+						selectedTreePath = child.path;
+						const targetInp = document.getElementById("bosModTargetInput");
+						if (targetInp) targetInp.value = child.path;
+						renderModManagerUI();
+					});
+					treeContainer.appendChild(row);
+				}
+			});
+		}
+
+		renderTreeNode(treeRoot, 0);
+
+		// Render Mod Groups
+		const groupsWrap = document.getElementById("bosModGroupsList");
+		const groupSel = document.getElementById("bosModGroupSelect");
+		groupSel.innerHTML = "";
+
+		modGroups.forEach((grp) => {
+			const opt = document.createElement("option");
+			opt.value = grp;
+			opt.textContent = grp;
+			groupSel.appendChild(opt);
+
+			const groupMods = modsList.filter((m) => (m.group || "General") === grp);
+			const allEnabled = groupMods.length > 0 && groupMods.every((m) => m.enabled);
+
+			const pill = document.createElement("label");
+			pill.style.cssText =
+				"display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);cursor:pointer;font-size:12px;";
+
+			const cb = document.createElement("input");
+			cb.type = "checkbox";
+			cb.checked = allEnabled;
+			cb.disabled = groupMods.length === 0;
+			cb.addEventListener("change", () => {
+				modsList.forEach((m) => {
+					if ((m.group || "General") === grp) {
+						m.enabled = cb.checked;
+					}
+				});
+				persistAll();
+				renderModManagerUI();
+			});
+
+			const lbl = document.createElement("span");
+			lbl.textContent = `${grp} (${groupMods.length})`;
+			pill.append(cb, lbl);
+			groupsWrap.appendChild(pill);
+		});
+
+		// Render Installed Mods
+		const modsWrap = document.getElementById("bosInstalledModsList");
+		if (!modsList.length) {
+			modsWrap.innerHTML = `<div style="opacity:0.65;font-size:12px;padding:6px 0;">No mods created yet.</div>`;
+		} else {
+			modsList.forEach((mod) => {
+				const row = document.createElement("div");
+				row.style.cssText =
+					"display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);";
+
+				const left = document.createElement("label");
+				left.style.cssText = "display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer;";
+				const cb = document.createElement("input");
+				cb.type = "checkbox";
+				cb.checked = Boolean(mod.enabled);
+				cb.addEventListener("change", () => {
+					mod.enabled = cb.checked;
+					persistAll();
+				});
+
+				const meta = document.createElement("div");
+				meta.style.cssText = "min-width:0;display:flex;flex-direction:column;";
+				meta.innerHTML = `<span style="font-weight:600;">${mod.name} <span style="opacity:0.6;font-weight:400;">[${mod.group || "General"}]</span></span><span style="font-size:11px;opacity:0.68;">Target: ${mod.path}</span>`;
+				left.append(cb, meta);
+
+				const right = document.createElement("div");
+				right.style.cssText = "display:flex;gap:5px;";
+
+				const editBtn = document.createElement("button");
+				editBtn.type = "button";
+				editBtn.className = "app-button";
+				editBtn.textContent = "Edit";
+				editBtn.addEventListener("click", () => {
+					selectedModId = mod.id;
+					document.getElementById("bosModEditorHeading").textContent = "Edit Mod: " + mod.name;
+					document.getElementById("bosModNameInput").value = mod.name;
+					document.getElementById("bosModTargetInput").value = mod.path;
+					document.getElementById("bosModGroupSelect").value = mod.group || "General";
+					document.getElementById("bosModCodeInput").value = mod.content || "";
+				});
+
+				const delBtn = document.createElement("button");
+				delBtn.type = "button";
+				delBtn.className = "app-button";
+				delBtn.style.color = "#f87171";
+				delBtn.textContent = "×";
+				delBtn.addEventListener("click", () => {
+					modsList = modsList.filter((m) => m.id !== mod.id);
+					if (selectedModId === mod.id) selectedModId = null;
+					persistAll();
+					renderModManagerUI();
+				});
+
+				right.append(editBtn, delBtn);
+				row.append(left, right);
+				modsWrap.appendChild(row);
+			});
+		}
+
+		// Populate editor if an existing mod is selected
+		if (selectedModId) {
+			const activeMod = modsList.find((m) => m.id === selectedModId);
+			if (activeMod) {
+				document.getElementById("bosModNameInput").value = activeMod.name;
+				document.getElementById("bosModTargetInput").value = activeMod.path;
+				document.getElementById("bosModGroupSelect").value = activeMod.group || "General";
+				document.getElementById("bosModCodeInput").value = activeMod.content || "";
+			}
+		}
+
+		// Button Wiring
+		document.getElementById("bosRootToggleBtn").onclick = () => {
+			isRooted = !isRooted;
+			localStorage.setItem(ROOT_ENABLED_KEY, isRooted ? "1" : "0");
+			runFigletRebootSequence("root", [
+				isRooted ? "[OK] Unlocking BrowOS system partition..." : "[OK] Locking BrowOS system partition...",
+				"[OK] Updating kernel boot flags...",
+				"[OK] Syncing virtual file table...",
+				"[BOOT] Rebooting BrowOS...",
+			]);
+		};
+
+		document.getElementById("bosPatchRebootBtn").onclick = () => {
+			if (!isRooted) {
+				isRooted = true;
+				localStorage.setItem(ROOT_ENABLED_KEY, "1");
+			}
+			const enabledCount = modsList.filter((m) => m.enabled).length;
+			runFigletRebootSequence("patching", [
+				"[OK] Mounting /system read-write...",
+				"[OK] Verifying " + enabledCount + " active mod(s) across " + modGroups.length + " group(s)...",
+				"[OK] Rebuilding BrowOS runtime hooks...",
+				"[BOOT] Patch complete. Rebooting BrowOS...",
+			]);
+		};
+
+		document.getElementById("bosNewModBtn").onclick = () => {
+			selectedModId = null;
+			document.getElementById("bosModEditorHeading").textContent = "Create New Mod";
+			document.getElementById("bosModNameInput").value = "";
+			document.getElementById("bosModTargetInput").value = selectedTreePath || "apps/custom/mod.js";
+			document.getElementById("bosModCodeInput").value = "";
+		};
+
+		document.getElementById("bosNewGroupBtn").onclick = () => {
+			const name = prompt("New Mod Group name:");
+			const clean = String(name || "").trim();
+			if (clean && !modGroups.includes(clean)) {
+				modGroups.push(clean);
+				persistAll();
+				renderModManagerUI();
+			}
+		};
+
+		document.getElementById("bosSaveModBtn").onclick = () => {
+			const name = document.getElementById("bosModNameInput").value.trim();
+			const rawTarget = document.getElementById("bosModTargetInput").value.trim();
+			const group = document.getElementById("bosModGroupSelect").value || "General";
+			const content = document.getElementById("bosModCodeInput").value;
+
+			if (!name || !rawTarget) return;
+
+			// Automatically creates target file & missing parent folders in the tree
+			const targetPath = ensureTargetPathExists(rawTarget, content);
+			selectedTreePath = targetPath;
+
+			if (selectedModId) {
+				const existing = modsList.find((m) => m.id === selectedModId);
+				if (existing) {
+					existing.name = name;
+					existing.path = targetPath;
+					existing.group = group;
+					existing.content = content;
+				}
+			} else {
+				const newId = "mod-" + Date.now();
+				modsList.push({
+					id: newId,
+					name: name,
+					path: targetPath,
+					group: group,
+					content: content,
+					enabled: true,
+				});
+				selectedModId = newId;
+			}
+
+			persistAll();
+			renderModManagerUI();
+		};
+
+		// Export to .browmod (name, filepath, contents)
+		document.getElementById("bosExportBrowmodBtn").onclick = () => {
+			const payload = {
+				format: "browmod",
+				version: 1,
+				exportedAt: new Date().toISOString(),
+				mods: modsList.map((m) => ({
+					name: m.name,
+					filepath: m.path,
+					contents: m.content,
+					group: m.group || "General",
+					enabled: Boolean(m.enabled),
+				})),
+			};
+			const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement("a");
+			a.href = url;
+			a.download = "pack-" + Date.now() + ".browmod";
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 1500);
+		};
+
+		// Import .browmod
+		const importInput = document.getElementById("bosImportBrowmodInput");
+		document.getElementById("bosImportBrowmodBtn").onclick = () => importInput.click();
+		importInput.onchange = async () => {
+			const file = importInput.files && importInput.files[0];
+			importInput.value = "";
+			if (!file) return;
+			try {
+				const parsed = JSON.parse(await file.text());
+				const incoming = Array.isArray(parsed.mods) ? parsed.mods : Array.isArray(parsed) ? parsed : [parsed];
+				incoming.forEach((item) => {
+					if (!item || !item.name) return;
+					const fp = ensureTargetPathExists(item.filepath || item.path || "apps/imported/mod.js", item.contents || item.content || "");
+					const grp = item.group || "General";
+					if (!modGroups.includes(grp)) modGroups.push(grp);
+					modsList.push({
+						id: "mod-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+						name: item.name,
+						path: fp,
+						group: grp,
+						content: item.contents || item.content || "",
+						enabled: item.enabled !== false,
+					});
+				});
+				persistAll();
+				renderModManagerUI();
+			} catch (e) {
+				alert("Invalid .browmod file.");
+			}
+		};
 	}
-});
 
-// --- 8. UNROOT / RESTORE STOCK FILES ---
-unrootBtn.addEventListener("click", async () => {
-	const ok = await askConfirmation({
-		badge: "RESTORE STOCK",
-		title: "Unroot & Restore Original Files?",
-		message: "All patched files and images in the offline PWA cache will be reverted to their original clean backups.",
-		proceedText: "Restore & Reboot",
+	// Expose launcher for Start Menu / Apps / Settings
+	window.openModManager = createOrOpenModManagerWindow;
+	document.addEventListener("click", (e) => {
+		const trigger = e.target.closest('[data-app="modmanager"], [data-window="modManagerWindow"]');
+		if (trigger) {
+			e.preventDefault();
+			createOrOpenModManagerWindow();
+		}
 	});
-	if (!ok) return;
-
-	await scanOfflineCache();
-	for (const entry of cachedEntries) {
-		const backupUrl = entry.url + BACKUP_SUFFIX;
-		const bakRes = await entry.cache.match(backupUrl);
-		if (bakRes) {
-			await entry.cache.put(entry.request, bakRes.clone());
-			await entry.cache.delete(backupUrl);
-		}
-	}
-
-	notifyOS("BrowOS Root", "Stock files restored.");
-	await runBootAnimation("Restoring Stock BrowOS…", [
-		"Locating clean system backups…",
-		"Reverting cached HTML/JS/CSS/Image assets…",
-		"Cleaning root metadata…",
-		"Rebooting BrowOS…",
-	]);
-
-	if (window.parent && window.parent !== window) {
-		window.parent.location.reload();
-	} else {
-		window.location.reload();
-	}
-});
-
-// --- 9. SYNC TO BROWOS FILES APP ---
-document.getElementById("backupFilesBtn").addEventListener("click", async () => {
-	saveEditorToMemory();
-	persistMods();
-
-	if (typeof BrowOS === "undefined" || !BrowOS.available) {
-		showBanner("Open inside BrowOS to sync with Files.");
-		return;
-	}
-
-	try {
-		const name = await BrowOS.files.write("root-mods-backup.json", JSON.stringify(mods, null, 2));
-		await BrowOS.notify("BrowOS Root", "Backup saved to Files: " + name);
-		showBanner("Saved backup to Files / Apps / " + name);
-	} catch (e) {
-		showBanner("File permission denied.");
-	}
-});
-
-// Init
-renderModList();
-loadModIntoEditor();
-scanOfflineCache();
+})();
