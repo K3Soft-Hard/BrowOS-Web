@@ -230,6 +230,124 @@
 		}
 
 		/* =========================================================
+		   STORAGE USAGE BAR GRAPH (SETTINGS -> DATA)
+		   ========================================================= */
+		.bos-storage-card {
+			padding: 13px 15px;
+			border-radius: 14px;
+			background: rgba(255, 255, 255, 0.06);
+			border: 1px solid rgba(255, 255, 255, 0.14);
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			margin: 8px 0 14px;
+		}
+
+		html.light-mode .bos-storage-card {
+			background: rgba(15, 23, 42, 0.05);
+			border-color: rgba(15, 23, 42, 0.12);
+		}
+
+		.bos-storage-header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			font-size: 13px;
+			font-weight: 600;
+		}
+
+		.bos-storage-track {
+			width: 100%;
+			height: 14px;
+			border-radius: 999px;
+			background: rgba(255, 255, 255, 0.1);
+			overflow: hidden;
+			display: flex;
+		}
+
+		html.light-mode .bos-storage-track {
+			background: rgba(15, 23, 42, 0.12);
+		}
+
+		.bos-storage-seg-files {
+			height: 100%;
+			background: #3b82f6;
+			transition: width 0.35s ease;
+		}
+
+		.bos-storage-seg-sys {
+			height: 100%;
+			background: #a855f7;
+			transition: width 0.35s ease;
+		}
+
+		.bos-storage-legend {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 12px;
+			font-size: 12px;
+		}
+
+		.bos-storage-dot {
+			display: inline-block;
+			width: 9px;
+			height: 9px;
+			border-radius: 50%;
+			margin-right: 5px;
+		}
+
+		/* =========================================================
+		   SECRET CODE MODALS (eyeBROW GAME + WEB MIDI VIRTUAL CURSOR)
+		   ========================================================= */
+		.bos-secret-modal {
+			position: fixed;
+			inset: 0;
+			z-index: 250000;
+			background: rgba(6, 8, 14, 0.72);
+			backdrop-filter: blur(16px);
+			-webkit-backdrop-filter: blur(16px);
+			display: none;
+			align-items: center;
+			justify-content: center;
+			padding: 16px;
+		}
+
+		.bos-secret-modal.open {
+			display: flex;
+		}
+
+		.bos-secret-card {
+			width: 100%;
+			max-width: 460px;
+			background: rgba(22, 24, 34, 0.88);
+			border: 1px solid rgba(255, 255, 255, 0.18);
+			border-radius: 20px;
+			padding: 18px;
+			color: #f8fafc;
+			box-shadow: 0 26px 64px rgba(0, 0, 0, 0.6);
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+		}
+
+		#bosMidiCursor {
+			position: fixed;
+			left: 50%;
+			top: 50%;
+			width: 20px;
+			height: 20px;
+			border-radius: 50%;
+			border: 2.5px solid #ffffff;
+			background: rgba(168, 85, 247, 0.65);
+			box-shadow: 0 0 14px rgba(168, 85, 247, 0.8);
+			z-index: 999990;
+			pointer-events: none;
+			display: none;
+			transform: translate(-50%, -50%);
+		}
+
+		/* =========================================================
 		   ONEUI-STYLE MEDIA PLAYER IN QUICK SETTINGS
 		   ========================================================= */
 		.bos-qs-media {
@@ -1418,6 +1536,54 @@
 </head>
 
 <body>
+	<!-- Virtual Cursor controlled by Web MIDI Mapper -->
+	<div id="bosMidiCursor" aria-hidden="true"></div>
+
+	<!-- Secret Code Entry Modal (Settings -> About -> Enter code) -->
+	<div class="bos-secret-modal" id="bosSecretCodeModal">
+		<div class="bos-secret-card" style="max-width:360px;">
+			<div style="display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:15px;">
+				<span>Enter Debug / Easter Egg Code</span>
+				<button type="button" class="app-button" id="bosCloseSecretCodeBtn">×</button>
+			</div>
+			<input type="text" id="bosSecretCodeInput" placeholder="game" autocomplete="off" style="padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.35);color:#fff;font-size:14px;outline:none;">
+			<div id="bosSecretCodeMsg" style="font-size:12px;color:#fca5a5;min-height:16px;"></div>
+			<div style="display:flex;justify-content:flex-end;gap:8px;">
+				<button type="button" class="app-button" id="bosSubmitSecretCodeBtn" style="background:var(--accent,#2196f3);color:#fff;border:none;">Run Code</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- Easter Egg Game Modal: eyeBROW -->
+	<div class="bos-secret-modal" id="bosEyebrowGameModal">
+		<div class="bos-secret-card" style="max-width:440px;">
+			<div style="display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:15px;">
+				<span>eyeBROW — BrowOS Easter Egg</span>
+				<button type="button" class="app-button" id="bosCloseGameBtn">×</button>
+			</div>
+			<div style="display:flex;justify-content:space-between;font-family:monospace;font-size:12.5px;">
+				<span id="bosGameHud">TAP OR SPACE TO HOP</span>
+				<span>SCORE: <strong id="bosGameScore">0</strong> · BEST: <strong id="bosGameBest">0</strong></span>
+			</div>
+			<canvas id="bosEyebrowCanvas" width="400" height="170" style="width:100%;height:170px;border-radius:12px;background:#0b0d14;border:1px solid rgba(255,255,255,0.16);cursor:pointer;"></canvas>
+		</div>
+	</div>
+
+	<!-- Hidden Web MIDI Virtual Cursor & Key Mapper Modal -->
+	<div class="bos-secret-modal" id="bosMidiModal">
+		<div class="bos-secret-card" style="max-width:460px;">
+			<div style="display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:15px;">
+				<span>Web MIDI Virtual Cursor &amp; Keys</span>
+				<button type="button" class="app-button" id="bosCloseMidiBtn">×</button>
+			</div>
+			<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;">
+				<span id="bosMidiStatusText">MIDI inactive</span>
+				<button type="button" class="app-button" id="bosConnectMidiBtn">Connect MIDI</button>
+			</div>
+			<div id="bosMidiBindingsList" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;"></div>
+		</div>
+	</div>
+
 	<!-- Top-center tap/double-tap sensor for BrowOS Bubble -->
 	<div id="bosBubbleTriggerZone" title="Open BrowOS Bubble" aria-label="BrowOS Bubble Trigger">
 		<span class="bos-bubble-notch-pill"></span>
@@ -1990,6 +2156,36 @@
 					</div>
 
 					<div class="setting-row">
+						<span>Max cards limit</span>
+
+						<select id="bubbleLimitSelect">
+							<option value="0" selected>Unlimited</option>
+							<option value="2">2 cards</option>
+							<option value="3">3 cards</option>
+							<option value="4">4 cards</option>
+							<option value="5">5 cards</option>
+							<option value="6">6 cards</option>
+							<option value="8">8 cards</option>
+							<option value="custom">Custom number...</option>
+						</select>
+					</div>
+
+					<div class="setting-row" id="bubbleCustomLimitRow" hidden>
+						<span>Custom max cards (1–20)</span>
+						<input type="number" id="bubbleCustomLimitInput" min="1" max="20" value="4" style="width:72px;">
+					</div>
+
+					<div class="setting-row" id="bubbleLimitActionRow" hidden>
+						<span>When card limit is reached</span>
+
+						<select id="bubbleLimitActionSelect">
+							<option value="evict-oldest-app" selected>Hide oldest app bubble (keep system)</option>
+							<option value="evict-newest-app">Hide newest app bubble (keep system)</option>
+							<option value="block-new">Disable new app bubbles</option>
+						</select>
+					</div>
+
+					<div class="setting-row">
 						<span>Auto-collapse timer</span>
 
 						<select id="bubbleAutoCloseSelect">
@@ -2514,6 +2710,23 @@
 				<div class="settings-page" id="dataPage">
 					<h2>Data</h2>
 
+					<!-- Storage Usage Bar Graph -->
+					<div class="bos-storage-card" id="bosStorageCard">
+						<div class="bos-storage-header">
+							<span>Browser Storage Usage</span>
+							<span id="bosStoragePercentLabel">Calculating...</span>
+						</div>
+						<div class="bos-storage-track">
+							<div class="bos-storage-seg-files" id="bosStorageFilesBar" style="width:0%"></div>
+							<div class="bos-storage-seg-sys" id="bosStorageSysBar" style="width:0%"></div>
+						</div>
+						<div class="bos-storage-legend">
+							<span><i class="bos-storage-dot" style="background:#3b82f6"></i>Files: <strong id="bosStorageFilesText">0 MB</strong></span>
+							<span><i class="bos-storage-dot" style="background:#a855f7"></i>System: <strong id="bosStorageSysText">0 MB</strong></span>
+							<span><i class="bos-storage-dot" style="background:rgba(156,163,175,0.5)"></i>Quota: <strong id="bosStorageQuotaText">—</strong></span>
+						</div>
+					</div>
+
 					<p class="settings-note">Save all your settings, app folders, files, notes, profiles, and customizations to a single JSON backup file, or restore everything from one.</p>
 
 					<div class="button-row">
@@ -2606,7 +2819,10 @@
 						</div>
 					</div>
 
-					<button class="reset-button" id="resetSettingsButton">Reset settings</button>
+					<div class="button-row" style="margin-top:10px;">
+						<button type="button" class="app-button" id="openSecretCodeModalBtn">Enter code</button>
+						<button class="reset-button" id="resetSettingsButton">Reset settings</button>
+					</div>
 				</div>
 
 				<!-- Credits -->
@@ -3185,6 +3401,8 @@
 		const BUBBLE_APP_TRIGGER_KEY = "browos-bubble-app-trigger";
 		const BUBBLE_PILL_OPACITY_KEY = "browos-bubble-pill-opacity";
 		const BUBBLE_OPACITY_KEY = "browos-bubble-opacity";
+		const BUBBLE_LIMIT_KEY = "browos-bubble-limit";
+		const BUBBLE_LIMIT_ACTION_KEY = "browos-bubble-limit-action";
 		const BUBBLE_AUTOCLOSE_KEY = "browos-bubble-autoclose";
 		const BUBBLE_SYNC_DESKTOPS_KEY = "browos-bubble-sync-desktops";
 		const BUBBLE_DESKTOP_STYLES_KEY = "browos-bubble-desktop-styles";
@@ -3216,6 +3434,8 @@
 			BUBBLE_APP_TRIGGER_KEY,
 			BUBBLE_PILL_OPACITY_KEY,
 			BUBBLE_OPACITY_KEY,
+			BUBBLE_LIMIT_KEY,
+			BUBBLE_LIMIT_ACTION_KEY,
 			BUBBLE_AUTOCLOSE_KEY,
 			BUBBLE_SYNC_DESKTOPS_KEY,
 			BUBBLE_DESKTOP_STYLES_KEY,
@@ -3456,6 +3676,429 @@
 		if (localStorage.getItem(AUTO_UPDATE_KEY) === "on" && sessionStorage.getItem("browos-autoupdate-done") !== "1") {
 			performSilentRefreshAndAnimatedReboot();
 			return;
+		}
+
+		// =========================================================
+		// STORAGE USAGE BAR GRAPH (SETTINGS -> DATA)
+		// =========================================================
+		function formatBytesHuman(bytes) {
+			if (!bytes || bytes <= 0) return "0 MB";
+			const mb = bytes / (1024 * 1024);
+			if (mb >= 1024) {
+				return (mb / 1024).toFixed(2) + " GB";
+			}
+			return mb.toFixed(mb < 10 ? 2 : 1) + " MB";
+		}
+
+		async function refreshStorageBreakdownGraph() {
+			const pctLabel = document.getElementById("bosStoragePercentLabel");
+			const filesBar = document.getElementById("bosStorageFilesBar");
+			const sysBar = document.getElementById("bosStorageSysBar");
+			const filesText = document.getElementById("bosStorageFilesText");
+			const sysText = document.getElementById("bosStorageSysText");
+			const quotaText = document.getElementById("bosStorageQuotaText");
+			if (!pctLabel) return;
+
+			let filesBytes = 0;
+			let sysBytes = 0;
+
+			for (let i = 0; i < localStorage.length; i++) {
+				const k = localStorage.key(i);
+				if (!k) continue;
+				const len = ((localStorage.getItem(k) || "").length + k.length) * 2;
+				if (k.startsWith("browos-filestore:")) {
+					filesBytes += len;
+				} else {
+					sysBytes += len;
+				}
+			}
+
+			let quotaBytes = 0;
+			try {
+				if (navigator.storage && typeof navigator.storage.estimate === "function") {
+					const est = await navigator.storage.estimate();
+					if (est && typeof est.usage === "number" && est.usage > filesBytes + sysBytes) {
+						sysBytes = Math.max(sysBytes, est.usage - filesBytes);
+					}
+					if (est && typeof est.quota === "number" && est.quota > 0) {
+						quotaBytes = est.quota;
+					}
+				}
+			} catch (e) {}
+
+			const totalUsed = filesBytes + sysBytes;
+			if (filesText) filesText.textContent = formatBytesHuman(filesBytes);
+			if (sysText) sysText.textContent = formatBytesHuman(sysBytes);
+
+			if (quotaBytes > 0) {
+				const usedPct = Math.min(100, (totalUsed / quotaBytes) * 100);
+				const filesPct = Math.min(100, (filesBytes / quotaBytes) * 100);
+				const sysPct = Math.min(100 - filesPct, (sysBytes / quotaBytes) * 100);
+
+				if (filesBar) filesBar.style.width = (filesBytes > 0 ? Math.max(1.5, filesPct) : 0) + "%";
+				if (sysBar) sysBar.style.width = (sysBytes > 0 ? Math.max(1.5, sysPct) : 0) + "%";
+				if (quotaText) quotaText.textContent = formatBytesHuman(quotaBytes);
+				pctLabel.textContent = formatBytesHuman(totalUsed) + " / " + formatBytesHuman(quotaBytes) + " (" + usedPct.toFixed(2) + "%)";
+			} else {
+				const denom = Math.max(1, totalUsed);
+				const filesPct = (filesBytes / denom) * 100;
+				const sysPct = (sysBytes / denom) * 100;
+				if (filesBar) filesBar.style.width = filesPct.toFixed(1) + "%";
+				if (sysBar) sysBar.style.width = sysPct.toFixed(1) + "%";
+				if (quotaText) quotaText.textContent = "Browser-managed";
+				pctLabel.textContent = formatBytesHuman(totalUsed) + " used (Files " + Math.round(filesPct) + "% · System " + Math.round(sysPct) + "%)";
+			}
+		}
+
+		// =========================================================
+		// ABOUT SECRET DEBUG CODES ("game" -> eyeBROW & "midi" -> MIDI Cursor)
+		// =========================================================
+		const secretCodeModal = document.getElementById("bosSecretCodeModal");
+		const secretCodeInput = document.getElementById("bosSecretCodeInput");
+		const secretCodeMsg = document.getElementById("bosSecretCodeMsg");
+		const openSecretCodeBtn = document.getElementById("openSecretCodeModalBtn");
+
+		if (openSecretCodeBtn && secretCodeModal) {
+			openSecretCodeBtn.onclick = function () {
+				secretCodeInput.value = "";
+				secretCodeMsg.textContent = "";
+				secretCodeModal.classList.add("open");
+				setTimeout(function () { secretCodeInput.focus(); }, 40);
+			};
+		}
+
+		const closeSecretCodeBtn = document.getElementById("bosCloseSecretCodeBtn");
+		if (closeSecretCodeBtn) {
+			closeSecretCodeBtn.onclick = function () { secretCodeModal.classList.remove("open"); };
+		}
+
+		// --- Secret Game: eyeBROW ---
+		const eyebrowGameModal = document.getElementById("bosEyebrowGameModal");
+		const eyebrowCanvas = document.getElementById("bosEyebrowCanvas");
+		let eyebrowGameRunning = false;
+
+		function launchEyebrowGame() {
+			if (!eyebrowGameModal || !eyebrowCanvas) return;
+			eyebrowGameModal.classList.add("open");
+			const ctx = eyebrowCanvas.getContext("2d");
+			const hud = document.getElementById("bosGameHud");
+			const scoreEl = document.getElementById("bosGameScore");
+			const bestEl = document.getElementById("bosGameBest");
+
+			let best = parseInt(localStorage.getItem("browos-eyebrow-best") || "0", 10) || 0;
+			if (bestEl) bestEl.textContent = String(best);
+
+			let eye = { x: 64, y: 80, vy: 0, r: 16 };
+			let pipes = [];
+			let frame = 0;
+			let score = 0;
+			let dead = false;
+			eyebrowGameRunning = true;
+
+			function resetGame() {
+				eye = { x: 64, y: 80, vy: 0, r: 16 };
+				pipes = [];
+				frame = 0;
+				score = 0;
+				dead = false;
+				if (hud) hud.textContent = "HOP THROUGH THE TABS";
+				if (scoreEl) scoreEl.textContent = "0";
+			}
+
+			function flap() {
+				if (dead) {
+					resetGame();
+					return;
+				}
+				eye.vy = -5.4;
+			}
+
+			eyebrowCanvas.onpointerdown = function (e) {
+				e.preventDefault();
+				flap();
+			};
+
+			function onKey(e) {
+				if (!eyebrowGameRunning) return;
+				if (e.code === "Space" || e.code === "ArrowUp") {
+					e.preventDefault();
+					flap();
+				}
+			}
+			window.addEventListener("keydown", onKey);
+
+			document.getElementById("bosCloseGameBtn").onclick = function () {
+				eyebrowGameRunning = false;
+				window.removeEventListener("keydown", onKey);
+				eyebrowGameModal.classList.remove("open");
+			};
+
+			function loop() {
+				if (!eyebrowGameRunning) return;
+
+				if (!dead) {
+					frame++;
+					eye.vy += 0.28;
+					eye.y += eye.vy;
+
+					if (frame % 85 === 0) {
+						const gapY = 36 + Math.random() * 68;
+						pipes.push({ x: eyebrowCanvas.width + 10, gapY: gapY, gapH: 58, passed: false });
+					}
+
+					for (let i = pipes.length - 1; i >= 0; i--) {
+						const p = pipes[i];
+						p.x -= 2.4;
+
+						if (!p.passed && p.x + 22 < eye.x) {
+							p.passed = true;
+							score++;
+							if (scoreEl) scoreEl.textContent = String(score);
+							if (score > best) {
+								best = score;
+								localStorage.setItem("browos-eyebrow-best", String(best));
+								if (bestEl) bestEl.textContent = String(best);
+							}
+						}
+
+						if (
+							eye.x + eye.r - 3 > p.x &&
+							eye.x - eye.r + 3 < p.x + 24 &&
+							(eye.y - eye.r + 3 < p.gapY || eye.y + eye.r - 3 > p.gapY + p.gapH)
+						) {
+							dead = true;
+							if (hud) hud.textContent = "CRASHED · TAP TO RETRY";
+						}
+
+						if (p.x < -30) pipes.splice(i, 1);
+					}
+
+					if (eye.y - eye.r < 0 || eye.y + eye.r > eyebrowCanvas.height) {
+						dead = true;
+						if (hud) hud.textContent = "CRASHED · TAP TO RETRY";
+					}
+				}
+
+				ctx.clearRect(0, 0, eyebrowCanvas.width, eyebrowCanvas.height);
+
+				ctx.fillStyle = "#3b82f6";
+				pipes.forEach(function (p) {
+					ctx.fillRect(p.x, 0, 24, p.gapY);
+					ctx.fillRect(p.x, p.gapY + p.gapH, 24, eyebrowCanvas.height - (p.gapY + p.gapH));
+				});
+
+				ctx.fillStyle = "#ffffff";
+				ctx.beginPath();
+				ctx.ellipse(eye.x, eye.y, 18, 13, 0, 0, Math.PI * 2);
+				ctx.fill();
+
+				ctx.fillStyle = dead ? "#ef4444" : "#8e5cf7";
+				ctx.beginPath();
+				ctx.arc(eye.x + 4, eye.y, 6.5, 0, Math.PI * 2);
+				ctx.fill();
+
+				ctx.fillStyle = "#090a0f";
+				ctx.beginPath();
+				ctx.arc(eye.x + 5, eye.y, 3, 0, Math.PI * 2);
+				ctx.fill();
+
+				ctx.save();
+				ctx.translate(eye.x, eye.y - 16);
+				ctx.rotate(Math.max(-0.4, Math.min(0.45, eye.vy * 0.06)));
+				ctx.fillStyle = "#e9d5ff";
+				ctx.fillRect(-15, -3, 30, 5);
+				ctx.restore();
+
+				requestAnimationFrame(loop);
+			}
+
+			resetGame();
+			loop();
+		}
+
+		// --- Secret Hidden Feature: Web MIDI Virtual Cursor & Key Mapper ---
+		const midiModal = document.getElementById("bosMidiModal");
+		const midiCursorEl = document.getElementById("bosMidiCursor");
+		const MIDI_MAP_KEY = "browos-midi-bindings-v1";
+		const MIDI_ACTIONS = [
+			{ id: "up", label: "Move Cursor Up" },
+			{ id: "down", label: "Move Cursor Down" },
+			{ id: "left", label: "Move Cursor Left" },
+			{ id: "right", label: "Move Cursor Right" },
+			{ id: "click", label: "Click / Enter" },
+			{ id: "escape", label: "Escape / Close" },
+			{ id: "start", label: "Toggle Start Menu" },
+			{ id: "desktop", label: "Next Virtual Desktop" },
+		];
+
+		let midiBindings = (function () {
+			try {
+				const raw = JSON.parse(localStorage.getItem(MIDI_MAP_KEY) || "{}");
+				return raw && typeof raw === "object" ? raw : {};
+			} catch (e) {
+				return {};
+			}
+		})();
+
+		let midiCursorX = Math.round(window.innerWidth / 2);
+		let midiCursorY = Math.round(window.innerHeight / 2);
+		let midiLearningAction = null;
+		let midiInitialized = false;
+
+		function updateMidiCursorPos() {
+			if (!midiCursorEl) return;
+			midiCursorX = Math.max(4, Math.min(window.innerWidth - 4, midiCursorX));
+			midiCursorY = Math.max(4, Math.min(window.innerHeight - 4, midiCursorY));
+			midiCursorEl.style.display = "block";
+			midiCursorEl.style.left = midiCursorX + "px";
+			midiCursorEl.style.top = midiCursorY + "px";
+		}
+
+		function executeMidiAction(actionId) {
+			const STEP = 28;
+			if (actionId === "up") { midiCursorY -= STEP; updateMidiCursorPos(); return; }
+			if (actionId === "down") { midiCursorY += STEP; updateMidiCursorPos(); return; }
+			if (actionId === "left") { midiCursorX -= STEP; updateMidiCursorPos(); return; }
+			if (actionId === "right") { midiCursorX += STEP; updateMidiCursorPos(); return; }
+
+			if (actionId === "click") {
+				updateMidiCursorPos();
+				const target = document.elementFromPoint(midiCursorX, midiCursorY);
+				if (target) {
+					target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: midiCursorX, clientY: midiCursorY }));
+					target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: midiCursorX, clientY: midiCursorY }));
+				}
+				return;
+			}
+			if (actionId === "escape") {
+				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
+				return;
+			}
+			if (actionId === "start") {
+				const btn = document.getElementById("startButton");
+				if (btn) btn.click();
+				return;
+			}
+			if (actionId === "desktop") {
+				const btn = document.getElementById("desktopSwitchButton");
+				if (btn) btn.click();
+			}
+		}
+
+		function renderMidiBindingsUI() {
+			const list = document.getElementById("bosMidiBindingsList");
+			if (!list) return;
+			list.innerHTML = "";
+			MIDI_ACTIONS.forEach(function (act) {
+				const row = document.createElement("div");
+				row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);font-size:12.5px;";
+				const boundNote = midiBindings[act.id];
+				const isLearning = midiLearningAction === act.id;
+
+				const left = document.createElement("span");
+				left.textContent = act.label + (boundNote !== undefined ? " (Note " + boundNote + ")" : "");
+
+				const learnBtn = document.createElement("button");
+				learnBtn.type = "button";
+				learnBtn.className = "app-button";
+				learnBtn.textContent = isLearning ? "Press MIDI key..." : "Bind Key";
+				learnBtn.onclick = function () {
+					midiLearningAction = isLearning ? null : act.id;
+					renderMidiBindingsUI();
+				};
+
+				row.append(left, learnBtn);
+				list.appendChild(row);
+			});
+		}
+
+		async function connectWebMidi() {
+			const statusEl = document.getElementById("bosMidiStatusText");
+			if (!navigator.requestMIDIAccess) {
+				if (statusEl) statusEl.textContent = "Web MIDI API not supported in this browser.";
+				return;
+			}
+			try {
+				const access = await navigator.requestMIDIAccess();
+				const inputs = Array.from(access.inputs.values());
+				if (statusEl) {
+					statusEl.textContent = inputs.length ? "Connected (" + inputs.length + " MIDI device)" : "No MIDI devices plugged in";
+				}
+				if (!midiInitialized) {
+					midiInitialized = true;
+					inputs.forEach(function (inp) {
+						inp.onmidimessage = function (msg) {
+							const data = msg.data;
+							if (!data || data.length < 3) return;
+							const status = data[0] & 0xf0;
+							const note = data[1];
+							const velocity = data[2];
+							if (status === 0x90 && velocity > 0) {
+								if (midiLearningAction) {
+									midiBindings[midiLearningAction] = note;
+									localStorage.setItem(MIDI_MAP_KEY, JSON.stringify(midiBindings));
+									midiLearningAction = null;
+									renderMidiBindingsUI();
+									return;
+								}
+								Object.keys(midiBindings).forEach(function (actId) {
+									if (midiBindings[actId] === note) {
+										executeMidiAction(actId);
+									}
+								});
+							}
+						};
+					});
+				}
+			} catch (err) {
+				if (statusEl) statusEl.textContent = "MIDI permission denied.";
+			}
+		}
+
+		function launchMidiMapperModal() {
+			if (!midiModal) return;
+			renderMidiBindingsUI();
+			midiModal.classList.add("open");
+			connectWebMidi();
+		}
+
+		const connectMidiBtn = document.getElementById("bosConnectMidiBtn");
+		if (connectMidiBtn) connectMidiBtn.onclick = connectWebMidi;
+
+		const closeMidiBtn = document.getElementById("bosCloseMidiBtn");
+		if (closeMidiBtn) {
+			closeMidiBtn.onclick = function () {
+				midiLearningAction = null;
+				midiModal.classList.remove("open");
+			};
+		}
+
+		function submitSecretCode() {
+			const code = (secretCodeInput ? secretCodeInput.value : "").trim().toLowerCase();
+			if (code === "game") {
+				secretCodeModal.classList.remove("open");
+				launchEyebrowGame();
+				return;
+			}
+			if (code === "midi") {
+				secretCodeModal.classList.remove("open");
+				launchMidiMapperModal();
+				return;
+			}
+			if (secretCodeMsg) {
+				secretCodeMsg.textContent = "Unknown code.";
+			}
+		}
+
+		const submitSecretCodeBtn = document.getElementById("bosSubmitSecretCodeBtn");
+		if (submitSecretCodeBtn) submitSecretCodeBtn.onclick = submitSecretCode;
+		if (secretCodeInput) {
+			secretCodeInput.addEventListener("keydown", function (e) {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					submitSecretCode();
+				}
+			});
 		}
 
 		const SVG_ICONS = {
@@ -3845,7 +4488,7 @@
 		syncMediaWidgetsUI();
 
 		// =========================================================
-		// BROWOS BUBBLE (OPENBAR PILL OPACITY, CARD OPACITY, ARROWS, SCROLL/SWIPE)
+		// BROWOS BUBBLE (OPENBAR PILL OPACITY, CARD OPACITY, LIMIT, ARROWS, SCROLL/SWIPE)
 		// =========================================================
 		const bubbleDesktopTriggerSelect = document.getElementById("bubbleDesktopTriggerSelect");
 		const bubbleAppTriggerSelect = document.getElementById("bubbleAppTriggerSelect");
@@ -3853,6 +4496,11 @@
 		const bubblePillOpacityText = document.getElementById("bubblePillOpacityText");
 		const bubbleOpacitySlider = document.getElementById("bubbleOpacitySlider");
 		const bubbleOpacityText = document.getElementById("bubbleOpacityText");
+		const bubbleLimitSelect = document.getElementById("bubbleLimitSelect");
+		const bubbleCustomLimitRow = document.getElementById("bubbleCustomLimitRow");
+		const bubbleCustomLimitInput = document.getElementById("bubbleCustomLimitInput");
+		const bubbleLimitActionRow = document.getElementById("bubbleLimitActionRow");
+		const bubbleLimitActionSelect = document.getElementById("bubbleLimitActionSelect");
 		const bubbleAutoCloseSelect = document.getElementById("bubbleAutoCloseSelect");
 		const bubbleSyncDesktopColorsToggle = document.getElementById("bubbleSyncDesktopColorsToggle");
 		const bubbleDesktopPickerRow = document.getElementById("bubbleDesktopPickerRow");
@@ -3890,6 +4538,115 @@
 		function getAppTriggerMode() {
 			const v = localStorage.getItem(BUBBLE_APP_TRIGGER_KEY);
 			return v === "single" || v === "double" ? v : "off";
+		}
+
+		function getBubbleMaxLimit() {
+			const n = parseInt(localStorage.getItem(BUBBLE_LIMIT_KEY) || "0", 10);
+			return Number.isFinite(n) && n > 0 ? n : 0;
+		}
+
+		function getBubbleLimitAction() {
+			const a = localStorage.getItem(BUBBLE_LIMIT_ACTION_KEY);
+			return a === "evict-newest-app" || a === "block-new" ? a : "evict-oldest-app";
+		}
+
+		function enforceBubbleCardLimit() {
+			const maxLimit = getBubbleMaxLimit();
+			if (maxLimit <= 0 || !window.browosApi || !window.browosApi.bubble) return;
+
+			const action = getBubbleLimitAction();
+			const sysCards = getSystemBubbleCardsConfig().filter(function (c) { return c.enabled; });
+			const appCards = window.browosApi.bubble.listCards();
+			const total = sysCards.length + appCards.length;
+
+			if (total <= maxLimit) return;
+
+			const allowedAppSlots = Math.max(0, maxLimit - sysCards.length);
+			const excess = appCards.length - allowedAppSlots;
+			if (excess <= 0) return;
+
+			if (action === "evict-oldest-app") {
+				appCards.slice(0, excess).forEach(function (c) { window.browosApi.bubble.hideCard(c.id); });
+			} else {
+				appCards.slice(-excess).forEach(function (c) { window.browosApi.bubble.hideCard(c.id); });
+			}
+		}
+
+		function installBubbleLimitHook() {
+			if (!window.browosApi || !window.browosApi.bubble || window.browosApi.bubble.showCard.__bosLimitHooked) return;
+			const origShow = window.browosApi.bubble.showCard;
+			const wrappedShow = function (card) {
+				const maxLimit = getBubbleMaxLimit();
+				if (maxLimit > 0 && card && card.id) {
+					const action = getBubbleLimitAction();
+					const sysCount = getSystemBubbleCardsConfig().filter(function (c) { return c.enabled; }).length;
+					const existingApps = window.browosApi.bubble.listCards();
+					const alreadyExists = existingApps.some(function (c) { c.id === String(card.id); });
+
+					if (!alreadyExists && sysCount + existingApps.length >= maxLimit) {
+						if (action === "block-new" || action === "evict-newest-app") {
+							return;
+						}
+						if (action === "evict-oldest-app" && existingApps.length > 0) {
+							window.browosApi.bubble.hideCard(existingApps[0].id);
+						}
+					}
+				}
+				return origShow.apply(this, arguments);
+			};
+			wrappedShow.__bosLimitHooked = true;
+			window.browosApi.bubble.showCard = wrappedShow;
+		}
+		installBubbleLimitHook();
+
+		function syncBubbleLimitControlsUI() {
+			const limit = getBubbleMaxLimit();
+			const presetVals = ["0", "2", "3", "4", "5", "6", "8"];
+			if (bubbleLimitSelect) {
+				bubbleLimitSelect.value = presetVals.includes(String(limit)) ? String(limit) : "custom";
+			}
+			if (bubbleCustomLimitRow) {
+				bubbleCustomLimitRow.hidden = !bubbleLimitSelect || bubbleLimitSelect.value !== "custom";
+			}
+			if (bubbleCustomLimitInput && limit > 0) {
+				bubbleCustomLimitInput.value = String(limit);
+			}
+			if (bubbleLimitActionRow) {
+				bubbleLimitActionRow.hidden = limit <= 0;
+			}
+			if (bubbleLimitActionSelect) {
+				bubbleLimitActionSelect.value = getBubbleLimitAction();
+			}
+		}
+
+		if (bubbleLimitSelect) {
+			bubbleLimitSelect.onchange = function () {
+				if (bubbleLimitSelect.value === "custom") {
+					const val = Math.min(20, Math.max(1, parseInt(bubbleCustomLimitInput && bubbleCustomLimitInput.value, 10) || 4));
+					persistSettingKey(BUBBLE_LIMIT_KEY, String(val));
+				} else {
+					persistSettingKey(BUBBLE_LIMIT_KEY, bubbleLimitSelect.value);
+				}
+				syncBubbleLimitControlsUI();
+				enforceBubbleCardLimit();
+			};
+		}
+
+		if (bubbleCustomLimitInput) {
+			bubbleCustomLimitInput.onchange = function () {
+				const val = Math.min(20, Math.max(1, parseInt(bubbleCustomLimitInput.value, 10) || 4));
+				bubbleCustomLimitInput.value = String(val);
+				persistSettingKey(BUBBLE_LIMIT_KEY, String(val));
+				syncBubbleLimitControlsUI();
+				enforceBubbleCardLimit();
+			};
+		}
+
+		if (bubbleLimitActionSelect) {
+			bubbleLimitActionSelect.onchange = function () {
+				persistSettingKey(BUBBLE_LIMIT_ACTION_KEY, bubbleLimitActionSelect.value);
+				enforceBubbleCardLimit();
+			};
 		}
 
 		function updateBubbleTriggerVisibility() {
@@ -4091,6 +4848,7 @@
 				JSON.stringify(list.map((c) => ({ id: c.id, enabled: Boolean(c.enabled) })))
 			);
 			renderBubbleSystemCardsSettings();
+			enforceBubbleCardLimit();
 			if (bubbleHost && bubbleHost.classList.contains("open")) {
 				renderBubbleCard("none");
 			}
@@ -4241,12 +4999,13 @@
 		}
 
 		function getBubbleCards() {
-			const cards = getSystemBubbleCardsConfig()
+			const sysCards = getSystemBubbleCardsConfig()
 				.filter(function (c) { return c.enabled; })
 				.map(function (c) { return { id: c.id, title: c.title, type: c.type, isApp: false }; });
 
 			const policy = getBubbleAppPolicy();
 			const blockedSet = new Set(getBlockedBubbleApps());
+			let appCards = [];
 
 			if (policy !== "none" && window.browosApi && window.browosApi.bubble) {
 				const customList = window.browosApi.bubble.listCards();
@@ -4254,7 +5013,7 @@
 					if (policy === "selected" && blockedSet.has(c.appId)) {
 						return;
 					}
-					cards.push({
+					appCards.push({
 						id: c.id,
 						appId: c.appId,
 						title: c.title || c.appName || "App",
@@ -4265,11 +5024,23 @@
 				});
 			}
 
-			if (!cards.length) {
-				cards.push({ id: "sys-empty", title: "BrowOS Bubble", type: "empty", isApp: false });
+			const maxLimit = getBubbleMaxLimit();
+			if (maxLimit > 0) {
+				const allowedAppSlots = Math.max(0, maxLimit - sysCards.length);
+				if (appCards.length > allowedAppSlots) {
+					const act = getBubbleLimitAction();
+					appCards = act === "evict-oldest-app"
+						? appCards.slice(appCards.length - allowedAppSlots)
+						: appCards.slice(0, allowedAppSlots);
+				}
 			}
 
-			return cards;
+			const combined = sysCards.concat(appCards);
+			if (!combined.length) {
+				combined.push({ id: "sys-empty", title: "BrowOS Bubble", type: "empty", isApp: false });
+			}
+
+			return combined;
 		}
 
 		function buildSandboxedBubbleDoc(rawHtml) {
@@ -4753,6 +5524,7 @@
 		}
 
 		document.addEventListener("bos-bubble-cards-changed", function () {
+			enforceBubbleCardLimit();
 			if (bubbleHost && bubbleHost.classList.contains("open")) {
 				renderBubbleCard("none");
 			}
@@ -5454,6 +6226,9 @@
 			const savedCardOp = localStorage.getItem(BUBBLE_OPACITY_KEY);
 			applyBubbleOpacity(savedCardOp !== null ? savedCardOp : 78);
 
+			syncBubbleLimitControlsUI();
+			enforceBubbleCardLimit();
+
 			if (bubbleAutoCloseSelect) {
 				bubbleAutoCloseSelect.value = localStorage.getItem(BUBBLE_AUTOCLOSE_KEY) || "0";
 			}
@@ -5471,6 +6246,7 @@
 			renderBlockedBubbleAppsUI();
 			syncMediaWidgetsUI();
 			evaluateTaskbarAutoHide();
+			refreshStorageBreakdownGraph();
 		}
 
 		// Hydrate from IndexedDB backup if localStorage was cleared/overwritten by profile restore
@@ -5507,6 +6283,7 @@
 
 		document.addEventListener("profiles-changed", syncAllCustomSettingsUI);
 		window.addEventListener("storage", syncAllCustomSettingsUI);
+		window.addEventListener("files-changed", refreshStorageBreakdownGraph);
 
 		// Observe window open/maximize mutations for Taskbar Auto-Hide
 		new MutationObserver(function () {
