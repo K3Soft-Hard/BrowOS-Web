@@ -298,6 +298,133 @@
 		}
 
 		/* =========================================================
+		   ABOUT ACCOUNT STATUS CARD & PICKABLE GRADIENTS
+		   ========================================================= */
+		.bos-account-status-card {
+			margin-top: 12px;
+			padding: 13px 15px;
+			border-radius: 14px;
+			background: rgba(255, 255, 255, 0.06);
+			border: 1px solid rgba(255, 255, 255, 0.14);
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+		}
+
+		html.light-mode .bos-account-status-card {
+			background: rgba(15, 23, 42, 0.05);
+			border-color: rgba(15, 23, 42, 0.12);
+		}
+
+		/* Pickable Gradient: Purple */
+		.bos-account-status-card[data-status-gradient="purple"] {
+			background: linear-gradient(135deg, rgba(168, 85, 247, 0.28) 0%, rgba(109, 40, 217, 0.2) 55%, rgba(236, 72, 153, 0.18) 100%);
+			border-color: rgba(192, 132, 252, 0.45);
+			box-shadow: 0 10px 26px rgba(139, 92, 246, 0.22);
+		}
+
+		/* Pickable Gradient: Cyan */
+		.bos-account-status-card[data-status-gradient="cyan"] {
+			background: linear-gradient(135deg, rgba(6, 182, 212, 0.3) 0%, rgba(59, 130, 246, 0.22) 55%, rgba(16, 185, 129, 0.18) 100%);
+			border-color: rgba(34, 211, 238, 0.48);
+			box-shadow: 0 10px 26px rgba(6, 182, 212, 0.22);
+		}
+
+		/* Pickable Gradient: Golden */
+		.bos-account-status-card[data-status-gradient="golden"] {
+			background: linear-gradient(135deg, rgba(245, 158, 11, 0.32) 0%, rgba(234, 179, 8, 0.24) 55%, rgba(217, 119, 6, 0.2) 100%);
+			border-color: rgba(251, 191, 36, 0.52);
+			box-shadow: 0 10px 26px rgba(245, 158, 11, 0.24);
+		}
+
+		.bos-account-status-top {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+
+		.bos-account-status-badge {
+			display: inline-flex;
+			align-items: center;
+			padding: 4px 11px;
+			border-radius: 999px;
+			font-size: 12px;
+			font-weight: 700;
+			letter-spacing: 0.02em;
+			background: rgba(255, 255, 255, 0.12);
+			color: inherit;
+		}
+
+		.bos-account-status-card[data-status-gradient="purple"] .bos-account-status-badge {
+			background: linear-gradient(135deg, #a855f7, #7c3aed);
+			color: #ffffff;
+		}
+
+		.bos-account-status-card[data-status-gradient="cyan"] .bos-account-status-badge {
+			background: linear-gradient(135deg, #06b6d4, #2563eb);
+			color: #ffffff;
+		}
+
+		.bos-account-status-card[data-status-gradient="golden"] .bos-account-status-badge {
+			background: linear-gradient(135deg, #f59e0b, #d97706);
+			color: #ffffff;
+		}
+
+		.bos-gradient-picker-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			flex-wrap: wrap;
+			font-size: 12.5px;
+		}
+
+		.bos-gradient-swatches {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.bos-gradient-btn {
+			padding: 4px 11px;
+			border-radius: 999px;
+			border: 1.5px solid rgba(255, 255, 255, 0.24);
+			color: #ffffff;
+			font-size: 11.5px;
+			font-weight: 600;
+			cursor: pointer;
+			transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+		}
+
+		.bos-gradient-btn[data-grad="purple"] {
+			background: linear-gradient(135deg, #9333ea, #6d28d9);
+		}
+
+		.bos-gradient-btn[data-grad="cyan"] {
+			background: linear-gradient(135deg, #0891b2, #2563eb);
+		}
+
+		.bos-gradient-btn[data-grad="golden"] {
+			background: linear-gradient(135deg, #f59e0b, #b45309);
+		}
+
+		.bos-gradient-btn.active {
+			border-color: #ffffff;
+			transform: scale(1.06);
+			box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+		}
+
+		.bos-account-status-note {
+			margin: 0;
+			font-size: 11.5px;
+			line-height: 1.45;
+			opacity: 0.78;
+		}
+
+		/* =========================================================
 		   SECRET CODE MODALS (eyeBROW GAME + WEB MIDI VIRTUAL CURSOR)
 		   ========================================================= */
 		.bos-secret-modal {
@@ -1543,13 +1670,13 @@
 	<div class="bos-secret-modal" id="bosSecretCodeModal">
 		<div class="bos-secret-card" style="max-width:360px;">
 			<div style="display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:15px;">
-				<span>Enter Debug / Easter Egg Code</span>
+				<span>Enter Code</span>
 				<button type="button" class="app-button" id="bosCloseSecretCodeBtn">×</button>
 			</div>
-			<input type="text" id="bosSecretCodeInput" placeholder="game" autocomplete="off" style="padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.35);color:#fff;font-size:14px;outline:none;">
+			<input type="text" id="bosSecretCodeInput" placeholder="Enter code..." autocomplete="off" style="padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.35);color:#fff;font-size:14px;outline:none;">
 			<div id="bosSecretCodeMsg" style="font-size:12px;color:#fca5a5;min-height:16px;"></div>
 			<div style="display:flex;justify-content:flex-end;gap:8px;">
-				<button type="button" class="app-button" id="bosSubmitSecretCodeBtn" style="background:var(--accent,#2196f3);color:#fff;border:none;">Run Code</button>
+				<button type="button" class="app-button" id="bosSubmitSecretCodeBtn" style="background:var(--accent,#2196f3);color:#fff;border:none;">Submit</button>
 			</div>
 		</div>
 	</div>
@@ -2819,6 +2946,21 @@
 						</div>
 					</div>
 
+					<!-- Account Status & Pickable Card Gradient -->
+					<div class="bos-account-status-card" id="bosAccountStatusCard" data-status-gradient="none">
+						<div class="bos-account-status-top">
+							<span style="font-size:13px;font-weight:600;">Account Status</span>
+							<span class="bos-account-status-badge" id="bosAccountStatusBadge">Standard User</span>
+						</div>
+
+						<div class="bos-gradient-picker-row" id="bosAccountGradientRow" hidden>
+							<span>Card gradient</span>
+							<div class="bos-gradient-swatches" id="bosAccountGradientSwatches"></div>
+						</div>
+
+						<p class="bos-account-status-note">Account status is purely cosmetic and does not affect any features, permissions, or any part of the OS.</p>
+					</div>
+
 					<div class="button-row" style="margin-top:10px;">
 						<button type="button" class="app-button" id="openSecretCodeModalBtn">Enter code</button>
 						<button class="reset-button" id="resetSettingsButton">Reset settings</button>
@@ -3396,6 +3538,10 @@
 		const MENU_AUTOFOCUS_KEY = "browos-autofocus-menus";
 		const AUTO_UPDATE_KEY = "browos-auto-update";
 
+		// Account Status & Gradient keys
+		const ACCOUNT_STATUS_KEY = "browos-account-status";
+		const ACCOUNT_GRADIENT_KEY = "browos-account-status-gradient";
+
 		// Bubble keys
 		const BUBBLE_DESKTOP_TRIGGER_KEY = "browos-bubble-desktop-trigger";
 		const BUBBLE_APP_TRIGGER_KEY = "browos-bubble-app-trigger";
@@ -3430,6 +3576,8 @@
 			COMPUTER_SAVER_KEY,
 			MENU_AUTOFOCUS_KEY,
 			AUTO_UPDATE_KEY,
+			ACCOUNT_STATUS_KEY,
+			ACCOUNT_GRADIENT_KEY,
 			BUBBLE_DESKTOP_TRIGGER_KEY,
 			BUBBLE_APP_TRIGGER_KEY,
 			BUBBLE_PILL_OPACITY_KEY,
@@ -3751,8 +3899,84 @@
 		}
 
 		// =========================================================
-		// ABOUT SECRET DEBUG CODES ("game" -> eyeBROW & "midi" -> MIDI Cursor)
+		// ABOUT ACCOUNT STATUS & SECRET CODES ("game"/"dino", "midi", "k3-main-dev", "browos-friend", "reset-status")
 		// =========================================================
+		const ACCOUNT_STATUS_TIERS = {
+			standard: {
+				label: "Standard User",
+				gradients: [],
+				defaultGradient: "none",
+			},
+			friend: {
+				label: "Friend",
+				gradients: [
+					{ id: "purple", label: "Purple" },
+				],
+				defaultGradient: "purple",
+			},
+			maindev: {
+				label: "Main Dev",
+				gradients: [
+					{ id: "purple", label: "Purple" },
+					{ id: "cyan", label: "Cyan" },
+					{ id: "golden", label: "Golden" },
+				],
+				defaultGradient: "purple",
+			},
+		};
+
+		function getAccountStatusTier() {
+			const raw = localStorage.getItem(ACCOUNT_STATUS_KEY);
+			return raw === "maindev" || raw === "friend" ? raw : "standard";
+		}
+
+		function getAccountStatusGradient(tierKey) {
+			const tier = ACCOUNT_STATUS_TIERS[tierKey] || ACCOUNT_STATUS_TIERS.standard;
+			if (!tier.gradients.length) return "none";
+			const saved = localStorage.getItem(ACCOUNT_GRADIENT_KEY);
+			const allowedIds = tier.gradients.map(function (g) { return g.id; });
+			return allowedIds.includes(saved) ? saved : tier.defaultGradient;
+		}
+
+		function refreshAccountStatusUI() {
+			const card = document.getElementById("bosAccountStatusCard");
+			const badge = document.getElementById("bosAccountStatusBadge");
+			const gradRow = document.getElementById("bosAccountGradientRow");
+			const swatchesEl = document.getElementById("bosAccountGradientSwatches");
+			if (!card || !badge || !gradRow || !swatchesEl) return;
+
+			const tierKey = getAccountStatusTier();
+			const tier = ACCOUNT_STATUS_TIERS[tierKey] || ACCOUNT_STATUS_TIERS.standard;
+			const activeGrad = getAccountStatusGradient(tierKey);
+
+			badge.textContent = tier.label;
+			card.dataset.statusGradient = activeGrad;
+
+			if (!tier.gradients.length) {
+				gradRow.hidden = true;
+				swatchesEl.innerHTML = "";
+				return;
+			}
+
+			gradRow.hidden = false;
+			swatchesEl.innerHTML = "";
+
+			tier.gradients.forEach(function (g) {
+				const btn = document.createElement("button");
+				btn.type = "button";
+				btn.className = "bos-gradient-btn" + (activeGrad === g.id ? " active" : "");
+				btn.dataset.grad = g.id;
+				btn.textContent = g.label;
+				btn.onclick = function () {
+					persistSettingKey(ACCOUNT_GRADIENT_KEY, g.id);
+					refreshAccountStatusUI();
+				};
+				swatchesEl.appendChild(btn);
+			});
+		}
+
+		refreshAccountStatusUI();
+
 		const secretCodeModal = document.getElementById("bosSecretCodeModal");
 		const secretCodeInput = document.getElementById("bosSecretCodeInput");
 		const secretCodeMsg = document.getElementById("bosSecretCodeMsg");
@@ -4075,7 +4299,7 @@
 
 		function submitSecretCode() {
 			const code = (secretCodeInput ? secretCodeInput.value : "").trim().toLowerCase();
-			if (code === "game") {
+			if (code === "game" || code === "dino") {
 				secretCodeModal.classList.remove("open");
 				launchEyebrowGame();
 				return;
@@ -4083,6 +4307,27 @@
 			if (code === "midi") {
 				secretCodeModal.classList.remove("open");
 				launchMidiMapperModal();
+				return;
+			}
+			if (code === "k3-main-dev" || code === "maindev" || code === "main-dev") {
+				persistSettingKey(ACCOUNT_STATUS_KEY, "maindev");
+				persistSettingKey(ACCOUNT_GRADIENT_KEY, getAccountStatusGradient("maindev"));
+				refreshAccountStatusUI();
+				secretCodeModal.classList.remove("open");
+				return;
+			}
+			if (code === "browos-friend" || code === "friend") {
+				persistSettingKey(ACCOUNT_STATUS_KEY, "friend");
+				persistSettingKey(ACCOUNT_GRADIENT_KEY, "purple");
+				refreshAccountStatusUI();
+				secretCodeModal.classList.remove("open");
+				return;
+			}
+			if (code === "reset-status" || code === "standard") {
+				persistSettingKey(ACCOUNT_STATUS_KEY, "standard");
+				persistSettingKey(ACCOUNT_GRADIENT_KEY, "none");
+				refreshAccountStatusUI();
+				secretCodeModal.classList.remove("open");
 				return;
 			}
 			if (secretCodeMsg) {
@@ -5067,7 +5312,7 @@
 				"function sendHeight(){try{var h=Math.max(64,Math.min(340,document.body.scrollHeight||document.documentElement.scrollHeight||84));window.parent.postMessage({browosBubbleFrame:1,type:'resize',height:h},'*');}catch(e){}}" +
 				"window.bubbleAction=function(action,value){try{window.parent.postMessage({browosBubbleFrame:1,type:'action',action:String(action||''),value:String(value||'')},'*');}catch(e){}};" +
 				"document.addEventListener('click',function(e){var btn=e.target&&e.target.closest?e.target.closest('[data-bubble-action]'):null;if(!btn)return;var inp=document.querySelector('[data-bubble-input]');var val=btn.dataset.bubblePrompt||(inp?inp.value.trim():'');if(inp&&!btn.dataset.bubblePrompt)inp.value='';window.bubbleAction(btn.dataset.bubbleAction,val);});" +
-				"document.addEventListener('keydown',function(e){if(e.key!=='Enter')return;var inp=document.target&&e.target.closest?e.target.closest('[data-bubble-input]'):null;if(!inp)return;e.preventDefault();var val=inp.value.trim();if(!val)return;inp.value='';window.bubbleAction('send-input',val);});" +
+				"document.addEventListener('keydown',function(e){if(e.key!=='Enter')return;var inp=document.target&&document.target.closest?document.target.closest('[data-bubble-input]'):null;if(!inp)return;e.preventDefault();var val=inp.value.trim();if(!val)return;inp.value='';window.bubbleAction('send-input',val);});" +
 				"window.addEventListener('load',function(){sendHeight();if(window.ResizeObserver){new ResizeObserver(sendHeight).observe(document.body);}});" +
 				"setTimeout(sendHeight,40);" +
 				"})();<\/script>";
@@ -6113,6 +6358,7 @@
 			applyAdminRoleState();
 			currentOsCode = getOrCreateOsCode();
 			refreshOsCodeDisplay();
+			refreshAccountStatusUI();
 
 			// Auto-update toggle
 			if (autoUpdateToggle) {
