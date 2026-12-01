@@ -1,6 +1,7 @@
 // Terminal: a full Linux-style shell (bsh 3.0) for BrowOS.
 // Mounts permission-gated BrowOS Files at /files, supports isolated CLI VMs,
-// named & ephemeral Visual BrowOS VMs, BrowOS Bubble cards, and rm -rf / --no-preserve-root.
+// named & ephemeral Visual BrowOS VMs, BrowOS Bubble cards,
+// rm --replace-empty, and rm -rf / --no-preserve-root --system-cache.
 
 const term = document.getElementById("term");
 const output = document.getElementById("output");
@@ -615,6 +616,54 @@ async function deleteRealStorePath(absPath) {
 
 	await api.files.remove(node.realId);
 	await syncFromBrowOSFiles();
+}
+
+// ============================================================================
+// System Cache Purge & Reboot Helper (--system-cache)
+// ============================================================================
+
+async function wipeSystemCachesAndReboot() {
+	print("Purging BrowOS system caches, Service Workers, and host storage...", "accent");
+	try {
+		if ("caches" in window) {
+			const keys = await caches.keys();
+			await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+		}
+		if ("serviceWorker" in navigator) {
+			const regs = await navigator.serviceWorker.getRegistrations();
+			await Promise.all(regs.map(function (r) { return r.unregister(); }));
+		}
+	} catch (e) {}
+
+	try {
+		localStorage.clear();
+		sessionStorage.clear();
+	} catch (e) {}
+
+	try {
+		if (window.indexedDB && indexedDB.databases) {
+			const dbs = await indexedDB.databases();
+			await Promise.all(
+				dbs.map(function (db) {
+					return new Promise(function (res) {
+						const req = indexedDB.deleteDatabase(db.name);
+						req.onsuccess = req.onerror = req.onblocked = res;
+					});
+				})
+			);
+		}
+	} catch (e) {}
+
+	print("System cache wiped. Rebooting BrowOS...", "accent");
+	setTimeout(function () {
+		const targetWin = (function () {
+			try {
+				if (window.parent && window.parent !== window) return window.parent;
+			} catch (e) {}
+			return window;
+		})();
+		targetWin.location.reload();
+	}, 450);
 }
 
 // ============================================================================
@@ -3087,19 +3136,25 @@ const commands = {
 	},
 
 	rm: {
-		about: "remove files or directories (supports rm -rf / --no-preserve-root)",
-		usage: "rm [-r] [-f] [--no-preserve-root] <target...>",
+		about: "remove files/directories or empty them with --replace-empty (and --system-cache)",
+		usage: "rm [-r] [-f] [--no-preserve-root] [--system-cache] [--replace-empty] <target...>",
 		run: async function (args) {
 			await syncFromBrowOSFiles();
 			const tree = getActiveTree();
 			let recursive = false;
 			let force = false;
 			let noPreserveRoot = false;
+			let systemCache = false;
+			let replaceEmpty = false;
 			const targets = [];
 
 			args.forEach(function (arg) {
 				if (arg === "--no-preserve-root" || arg === "--force-root" || arg === "--yes") {
 					noPreserveRoot = true;
+				} else if (arg === "--system-cache" || arg === "--purge-cache") {
+					systemCache = true;
+				} else if (arg === "--replace-empty" || arg === "--empty") {
+					replaceEmpty = true;
 				} else if (arg.startsWith("-") && arg.length > 1) {
 					if (arg.includes("r") || arg.includes("R")) recursive = true;
 					if (arg.includes("f")) force = true;
@@ -3109,8 +3164,26 @@ const commands = {
 			});
 
 			if (targets.length === 0) {
-				print("Usage: rm [-r] [-f] [--no-preserve-root] <target...>", "err");
+				print("Usage: rm [-r] [-f] [--no-preserve-root] [--system-cache] [--replace-empty] <target...>", "err");
 				return false;
+			}
+
+			// Helper: replaces all files at or underneath targetPath with 0-byte empty files while keeping folders intact
+			async function replaceWithEmptyTree(targetPath) {
+				const node = tree[targetPath];
+				if (!node) return 0;
+				if (node.type === "file") {
+					await writeVfsFile(targetPath, "", false);
+					return 1;
+				}
+				const prefix = targetPath === "/" ? "/" : targetPath + "/";
+				const fileKeys = Object.keys(tree).filter(function (k) {
+					return k.startsWith(prefix) && tree[k] && tree[k].type === "file";
+				});
+				for (let f = 0; f < fileKeys.length; f++) {
+					await writeVfsFile(fileKeys[f], "", false);
+				}
+				return fileKeys.length;
 			}
 
 			let ok = true;
@@ -3118,7 +3191,26 @@ const commands = {
 				const rawTarget = targets[i];
 				const resolved = normalizePath(rawTarget);
 
-				// Handle rm -rf / --no-preserve-root safely inside the virtual filesystem / active VM
+				// --replace-empty works on any file or folder WITHOUT requiring --no-preserve-root or --system-cache
+				if (replaceEmpty) {
+					if (!tree[resolved]) {
+						if (!force) {
+							print("rm: cannot empty '" + rawTarget + "': No such file or directory", "err");
+							ok = false;
+						}
+						continue;
+					}
+					if (tree[resolved].type === "dir" && !recursive && resolved !== "/") {
+						print("rm: cannot empty directory '" + rawTarget + "' without -r", "err");
+						ok = false;
+						continue;
+					}
+					const count = await replaceWithEmptyTree(resolved);
+					print("Replaced " + count + " file(s) under '" + formatShortPath(resolved) + "' with empty (0 B) files.", "accent");
+					continue;
+				}
+
+				// Handle rm -rf / --no-preserve-root [--system-cache]
 				if (resolved === "/") {
 					if (!recursive) {
 						print("rm: cannot remove '/': Is a directory", "err");
@@ -3142,7 +3234,6 @@ const commands = {
 						persistVmStore();
 						print("Wiped all files in CLI VM '" + activeVmId + "' (root '/' preserved).", "accent");
 					} else {
-						// Clear host VFS entries and any files in /files without touching BrowOS OS code or settings
 						const api = getDesktopApi();
 						if (api && api.files) {
 							try {
@@ -3159,7 +3250,12 @@ const commands = {
 						envVars.OLDPWD = "/";
 						updatePromptDisplay();
 						persistActiveStorage();
-						print("Wiped virtual filesystem '/' (BrowOS core system files unaffected).", "accent");
+						print("Wiped virtual filesystem '/'.", "accent");
+					}
+
+					if (systemCache) {
+						await wipeSystemCachesAndReboot();
+						return true;
 					}
 					continue;
 				}
@@ -3176,7 +3272,7 @@ const commands = {
 
 				if (resolved === "/files" || resolved === "/home" || resolved === "/home/browos" || resolved === "/home/vm") {
 					if (!noPreserveRoot) {
-						print("rm: refusing to remove protected path '" + resolved + "' (pass --no-preserve-root to override)", "err");
+						print("rm: refusing to remove protected path '" + resolved + "' (pass --no-preserve-root or --replace-empty)", "err");
 						ok = false;
 						continue;
 					}
@@ -4144,6 +4240,12 @@ const commands = {
 			print("Broadcast message from " + envVars.USER + "@" + envVars.HOSTNAME + ":", "accent");
 			print("The system is going down for reboot NOW!");
 			setTimeout(function () {
+				try {
+					if (window.parent && window.parent !== window) {
+						window.parent.location.reload();
+						return;
+					}
+				} catch (e) {}
 				window.location.reload();
 			}, 450);
 			return true;
@@ -5207,6 +5309,6 @@ window.addEventListener("focus", function () {
 updatePromptDisplay();
 
 print("BrowOS Shell (bsh 3.0) - Mounted permission-gated BrowOS Files at /files", "accent");
-print("Commands: 'vm create <id>' (CLI VM), 'vm visual [id]' (Visual VM), 'bubble shell' (Bubble CLI).", "dim");
+print("Commands: 'vm create <id>' (CLI VM), 'vm visual [id]' (Visual VM), 'rm --replace-empty <path>'.", "dim");
 
 input.focus();
