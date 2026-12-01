@@ -3,173 +3,82 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>BrowOS Root &amp; Cache Explorer</title>
+	<title>Root &amp; Mod Manager</title>
 	<link rel="stylesheet" href="style.css">
-	<script src="../../sdk/browos-sdk.js"></script>
+	<script src="../shared/theme.js"></script>
 </head>
 <body>
-	<!-- PIN Lock Overlay -->
-	<div class="overlay" id="pinOverlay">
-		<div class="modal-card pin-card">
-			<div class="lock-badge">ROOT ACCESS</div>
-			<h2>Developer Authentication</h2>
-			<p>Enter the Root PIN to inspect and modify cached BrowOS system files.</p>
-			<form id="pinForm" autocomplete="off">
-				<input type="password" id="pinInput" inputmode="numeric" maxlength="12" placeholder="•••••••" autofocus>
-				<div class="pin-error" id="pinError" hidden>Incorrect PIN</div>
-				<button type="submit" class="btn primary full">Unlock Root Shell</button>
-			</form>
-		</div>
-	</div>
-
-	<!-- Warning / Confirmation Modal -->
-	<div class="overlay" id="confirmOverlay" hidden>
-		<div class="modal-card warn-card">
-			<div class="warn-badge" id="confirmBadge">SYSTEM WARNING</div>
-			<h2 id="confirmTitle">Root Cache Modification</h2>
-			<p id="confirmMessage"></p>
-			<div class="modal-actions">
-				<button class="btn secondary" id="confirmCancelBtn">Cancel</button>
-				<button class="btn danger" id="confirmProceedBtn">Continue</button>
+	<div class="mm-shell">
+		<!-- Left Sidebar: Collapsible System & Mod File Tree -->
+		<aside class="mm-sidebar">
+			<div class="mm-sidebar-head">
+				<span>System Tree</span>
+				<span class="mm-status-badge" id="mmRootBadge">LOCKED</span>
 			</div>
-		</div>
-	</div>
 
-	<!-- Rooting Progress Animation Overlay -->
-	<div class="overlay" id="bootAnimOverlay" hidden>
-		<div class="modal-card anim-card">
-			<div class="spinner-ring"></div>
-			<h2 id="animTitle">Patching Offline PWA Cache…</h2>
-			<div class="progress-track">
-				<div class="progress-fill" id="animProgress"></div>
+			<div class="mm-tree-search">
+				<input type="text" id="mmTreeFilter" placeholder="Filter paths..." autocomplete="off">
 			</div>
-			<div class="boot-log" id="animLog"></div>
-		</div>
-	</div>
 
-	<!-- Main App Shell -->
-	<div class="app">
-		<header class="topbar">
-			<div class="brand">
-				<div class="status-dot" id="statusDot"></div>
-				<div>
-					<h1>BrowOS Root &amp; Cache Manager</h1>
-					<p id="statusText">Scanning Offline PWA Storage…</p>
+			<div class="mm-tree" id="mmTreeContainer"></div>
+
+			<div class="mm-sidebar-foot">
+				<button type="button" class="mm-btn full" id="mmRootToggleBtn">Root BrowOS</button>
+			</div>
+		</aside>
+
+		<!-- Main Workspace: Mod Groups, Installed Mods & Editor -->
+		<main class="mm-main">
+			<header class="mm-topbar">
+				<div class="mm-topbar-actions">
+					<button type="button" class="mm-btn primary" id="mmNewModBtn">+ New Mod</button>
+					<button type="button" class="mm-btn" id="mmNewGroupBtn">+ Group</button>
+					<button type="button" class="mm-btn" id="mmExportBtn">Export .browmod</button>
+					<button type="button" class="mm-btn" id="mmImportBtn">Import .browmod</button>
+					<input type="file" id="mmImportInput" accept=".browmod,.json,application/json" hidden>
 				</div>
-			</div>
 
-			<div class="nav-switch">
-				<button class="nav-pill active" data-view="explorerView">Cache Explorer</button>
-				<button class="nav-pill" data-view="modsView">Mod Patcher</button>
-			</div>
+				<button type="button" class="mm-btn accent" id="mmPatchRebootBtn">Patch &amp; Reboot</button>
+			</header>
 
-			<div class="top-actions">
-				<button class="btn secondary" id="backupFilesBtn" title="Export mods to BrowOS Files">Sync Files</button>
-				<button class="btn danger" id="unrootBtn" disabled>Restore Stock</button>
-				<button class="btn primary" id="applyBtn">Patch &amp; Reboot</button>
-			</div>
-		</header>
-
-		<div class="toast-banner" id="banner" hidden></div>
-
-		<!-- VIEW 1: REAL CACHE FILE EXPLORER -->
-		<main class="view active" id="explorerView">
-			<aside class="tree-sidebar">
-				<div class="panel-header">
-					<span>Cached Files (<span id="fileCount">0</span>)</span>
-					<button class="btn small secondary" id="refreshCacheBtn">↻</button>
-				</div>
-				<input type="text" class="search-box" id="treeSearch" placeholder="Filter path (e.g. icons/ or js/)…" spellcheck="false">
-				<div class="file-tree" id="fileTree"></div>
-				<div class="sidebar-footer">
-					<div class="info-line"><span>Active Cache:</span> <strong id="cacheName">—</strong></div>
-					<div class="info-line"><span>SDK Bridge:</span> <strong id="sdkStatus">—</strong></div>
-				</div>
-			</aside>
-
-			<section class="inspector-panel">
-				<div class="inspector-bar">
-					<div class="path-pill">
-						<span class="path-label">PATH:</span>
-						<code id="selectedFilePath">Select a file from the cache tree</code>
+			<div class="mm-workspace">
+				<!-- Mod Groups (One-Switch Batch Toggle) -->
+				<section class="mm-section">
+					<div class="mm-section-head">
+						<span>Mod Groups (Batch Toggle)</span>
 					</div>
-					<div class="inspector-actions">
-						<button class="btn small secondary" id="copyPathBtn" disabled>Copy Path</button>
-						<button class="btn small secondary" id="useInModBtn" disabled>Target in Mod</button>
-						<label class="btn small primary upload-label disabled" id="replaceUploadLabel">
-							Replace File…
-							<input type="file" id="replaceFileInput" hidden disabled>
-						</label>
+					<div class="mm-groups-bar" id="mmGroupsContainer"></div>
+				</section>
+
+				<!-- Installed Mods -->
+				<section class="mm-section">
+					<div class="mm-section-head">
+						<span id="mmModsCountLabel">Installed Mods (0)</span>
 					</div>
-				</div>
+					<div class="mm-mods-list" id="mmModsList"></div>
+				</section>
 
-				<div class="file-meta" id="fileMeta">No file selected</div>
-				<div class="image-preview-box" id="imagePreviewBox" hidden>
-					<img id="imagePreviewImg" alt="Cached asset preview">
-				</div>
-				<textarea id="filePreview" readonly spellcheck="false" placeholder="Click any cached file or image on the left to inspect its offline PWA contents or copy its path…"></textarea>
-			</section>
-		</main>
-
-		<!-- VIEW 2: MOD PATCHER -->
-		<main class="view" id="modsView">
-			<aside class="mod-sidebar">
-				<div class="panel-header">
-					<span>Modules</span>
-					<button class="btn small primary" id="newModBtn">+ New</button>
-				</div>
-				<div class="mod-list" id="modList"></div>
-				<div class="sidebar-footer">
-					<div class="info-line"><span>Safe Mode URL:</span> <code>?safemode=1</code></div>
-				</div>
-			</aside>
-
-			<section class="editor-panel">
-				<div class="editor-header">
-					<input type="text" id="modNameInput" placeholder="Module name" spellcheck="false">
-					<label class="toggle">
-						<input type="checkbox" id="modEnabledInput">
-						<span>Enabled</span>
-					</label>
-					<button class="btn small danger" id="deleteModBtn">Delete</button>
-				</div>
-
-				<div class="target-bar">
-					<label class="target-field">
-						<span>Target File Path:</span>
-						<input type="text" id="modTargetInput" placeholder="e.g. index.html or icons/settings-icon.png" spellcheck="false">
-					</label>
-					<button class="btn small secondary" id="pastePathBtn">Paste Path</button>
-					<select id="modModeSelect">
-						<option value="inject">Inject (JS / CSS)</option>
-						<option value="append">Append to File</option>
-						<option value="replace">Overwrite Entire File</option>
-					</select>
-				</div>
-
-				<div class="tabs" id="editorTabs">
-					<button class="tab active" data-tab="js">JavaScript</button>
-					<button class="tab" data-tab="css">CSS</button>
-				</div>
-
-				<div class="mod-image-preview" id="modImagePreviewBox" hidden>
-					<img id="modImagePreviewImg" alt="Replacement image preview">
-					<span id="modImageInfo"></span>
-				</div>
-
-				<textarea id="codeEditor" spellcheck="false" placeholder="// Write code, paste file contents, or load an image/file below…"></textarea>
-
-				<div class="editor-footer">
-					<span id="editorHint">Target any cached file or image path from Cache Explorer.</span>
-					<div class="footer-btns">
-						<label class="btn small secondary upload-label">
-							Load Image / File…
-							<input type="file" id="loadModFileInput" hidden>
-						</label>
-						<button class="btn small primary" id="saveModBtn">Save Module</button>
+				<!-- Mod Editor -->
+				<section class="mm-editor-card">
+					<div class="mm-editor-head">
+						<span id="mmEditorTitle">Create New Mod</span>
+						<span class="mm-hint">New target paths are created automatically in the tree</span>
 					</div>
-				</div>
-			</section>
+
+					<div class="mm-editor-row">
+						<input type="text" id="mmModNameInput" placeholder="Mod name (e.g. Custom Glass)">
+						<input type="text" id="mmModTargetInput" placeholder="Target filepath (e.g. apps/custom/tweak.js)">
+						<select id="mmModGroupSelect" aria-label="Mod group"></select>
+					</div>
+
+					<textarea id="mmModCodeInput" rows="7" placeholder="// Write JavaScript or CSS patch code..." spellcheck="false"></textarea>
+
+					<div class="mm-editor-foot">
+						<button type="button" class="mm-btn" id="mmResetEditorBtn">Clear</button>
+						<button type="button" class="mm-btn primary" id="mmSaveModBtn">Save Mod</button>
+					</div>
+				</section>
+			</div>
 		</main>
 	</div>
 
