@@ -298,7 +298,7 @@
 		}
 
 		/* =========================================================
-		   ABOUT ACCOUNT STATUS CARD & PICKABLE GRADIENTS
+		   ABOUT ACCOUNT STATUS CARD & FIXED TIER GRADIENTS
 		   ========================================================= */
 		.bos-account-status-card {
 			margin-top: 12px;
@@ -308,7 +308,7 @@
 			border: 1px solid rgba(255, 255, 255, 0.14);
 			display: flex;
 			flex-direction: column;
-			gap: 10px;
+			gap: 9px;
 			transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 		}
 
@@ -317,25 +317,18 @@
 			border-color: rgba(15, 23, 42, 0.12);
 		}
 
-		/* Pickable Gradient: Purple */
+		/* Fixed Gradient for Friend: Always Purple */
 		.bos-account-status-card[data-status-gradient="purple"] {
-			background: linear-gradient(135deg, rgba(168, 85, 247, 0.28) 0%, rgba(109, 40, 217, 0.2) 55%, rgba(236, 72, 153, 0.18) 100%);
-			border-color: rgba(192, 132, 252, 0.45);
+			background: linear-gradient(135deg, rgba(168, 85, 247, 0.3) 0%, rgba(109, 40, 217, 0.22) 55%, rgba(236, 72, 153, 0.18) 100%);
+			border-color: rgba(192, 132, 252, 0.48);
 			box-shadow: 0 10px 26px rgba(139, 92, 246, 0.22);
 		}
 
-		/* Pickable Gradient: Cyan */
+		/* Fixed Gradient for Main Dev: Always Cyan */
 		.bos-account-status-card[data-status-gradient="cyan"] {
-			background: linear-gradient(135deg, rgba(6, 182, 212, 0.3) 0%, rgba(59, 130, 246, 0.22) 55%, rgba(16, 185, 129, 0.18) 100%);
-			border-color: rgba(34, 211, 238, 0.48);
-			box-shadow: 0 10px 26px rgba(6, 182, 212, 0.22);
-		}
-
-		/* Pickable Gradient: Golden */
-		.bos-account-status-card[data-status-gradient="golden"] {
-			background: linear-gradient(135deg, rgba(245, 158, 11, 0.32) 0%, rgba(234, 179, 8, 0.24) 55%, rgba(217, 119, 6, 0.2) 100%);
-			border-color: rgba(251, 191, 36, 0.52);
-			box-shadow: 0 10px 26px rgba(245, 158, 11, 0.24);
+			background: linear-gradient(135deg, rgba(6, 182, 212, 0.32) 0%, rgba(59, 130, 246, 0.24) 55%, rgba(16, 185, 129, 0.18) 100%);
+			border-color: rgba(34, 211, 238, 0.5);
+			box-shadow: 0 10px 26px rgba(6, 182, 212, 0.24);
 		}
 
 		.bos-account-status-top {
@@ -366,55 +359,6 @@
 		.bos-account-status-card[data-status-gradient="cyan"] .bos-account-status-badge {
 			background: linear-gradient(135deg, #06b6d4, #2563eb);
 			color: #ffffff;
-		}
-
-		.bos-account-status-card[data-status-gradient="golden"] .bos-account-status-badge {
-			background: linear-gradient(135deg, #f59e0b, #d97706);
-			color: #ffffff;
-		}
-
-		.bos-gradient-picker-row {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: 8px;
-			flex-wrap: wrap;
-			font-size: 12.5px;
-		}
-
-		.bos-gradient-swatches {
-			display: flex;
-			align-items: center;
-			gap: 8px;
-		}
-
-		.bos-gradient-btn {
-			padding: 4px 11px;
-			border-radius: 999px;
-			border: 1.5px solid rgba(255, 255, 255, 0.24);
-			color: #ffffff;
-			font-size: 11.5px;
-			font-weight: 600;
-			cursor: pointer;
-			transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-		}
-
-		.bos-gradient-btn[data-grad="purple"] {
-			background: linear-gradient(135deg, #9333ea, #6d28d9);
-		}
-
-		.bos-gradient-btn[data-grad="cyan"] {
-			background: linear-gradient(135deg, #0891b2, #2563eb);
-		}
-
-		.bos-gradient-btn[data-grad="golden"] {
-			background: linear-gradient(135deg, #f59e0b, #b45309);
-		}
-
-		.bos-gradient-btn.active {
-			border-color: #ffffff;
-			transform: scale(1.06);
-			box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
 		}
 
 		.bos-account-status-note {
@@ -2879,11 +2823,11 @@
 						</label>
 					</div>
 
-					<p class="settings-note"><strong>Refresh updates</strong> clears only cached HTML, CSS, and JS files and reloads BrowOS while keeping your apps, notes, PIN, and settings. <strong>Reset all data</strong> completely erases all website data and restarts initial setup (Main profile only).</p>
+					<p class="settings-note"><strong>Refresh updates</strong> clears only cached HTML, CSS, and JS files and reloads BrowOS while keeping your apps, notes, PIN, and settings. <strong>Reset data</strong> completely erases all files, app data, databases, and caches for BrowOS and reboots it.</p>
 
 					<div class="button-row">
 						<button class="app-button" id="refreshUpdatesButton">Refresh updates</button>
-						<button class="reset-button bos-admin-only" id="resetAllDataButton">Reset all data</button>
+						<button class="reset-button" id="bosResetDataBtn">Reset data</button>
 					</div>
 
 					<div class="bos-admin-only" style="margin-top:16px;">
@@ -2946,16 +2890,11 @@
 						</div>
 					</div>
 
-					<!-- Account Status & Pickable Card Gradient -->
+					<!-- Account Status Card (Fixed Gradients: Friend = Purple, Main Dev = Cyan) -->
 					<div class="bos-account-status-card" id="bosAccountStatusCard" data-status-gradient="none">
 						<div class="bos-account-status-top">
 							<span style="font-size:13px;font-weight:600;">Account Status</span>
 							<span class="bos-account-status-badge" id="bosAccountStatusBadge">Standard User</span>
-						</div>
-
-						<div class="bos-gradient-picker-row" id="bosAccountGradientRow" hidden>
-							<span>Card gradient</span>
-							<div class="bos-gradient-swatches" id="bosAccountGradientSwatches"></div>
 						</div>
 
 						<p class="bos-account-status-note">Account status is purely cosmetic and does not affect any features, permissions, or any part of the OS.</p>
@@ -3538,9 +3477,8 @@
 		const MENU_AUTOFOCUS_KEY = "browos-autofocus-menus";
 		const AUTO_UPDATE_KEY = "browos-auto-update";
 
-		// Account Status & Gradient keys
-		const ACCOUNT_STATUS_KEY = "browos-account-status";
-		const ACCOUNT_GRADIENT_KEY = "browos-account-status-gradient";
+		// Account Status key (stores SHA-256 hash of unlocked status code)
+		const ACCOUNT_STATUS_HASH_KEY = "browos-account-status-hash";
 
 		// Bubble keys
 		const BUBBLE_DESKTOP_TRIGGER_KEY = "browos-bubble-desktop-trigger";
@@ -3576,8 +3514,7 @@
 			COMPUTER_SAVER_KEY,
 			MENU_AUTOFOCUS_KEY,
 			AUTO_UPDATE_KEY,
-			ACCOUNT_STATUS_KEY,
-			ACCOUNT_GRADIENT_KEY,
+			ACCOUNT_STATUS_HASH_KEY,
 			BUBBLE_DESKTOP_TRIGGER_KEY,
 			BUBBLE_APP_TRIGGER_KEY,
 			BUBBLE_PILL_OPACITY_KEY,
@@ -3795,7 +3732,7 @@
 		reconcileExtSettingsStorage();
 
 		// =========================================================
-		// AUTO-UPDATE ON LAUNCH (NO BOOT ANIMATION -> REFRESH -> ANIMATED REBOOT)
+		// AUTO-UPDATE ON LAUNCH & FULL DATA RESET (SETTINGS -> DATA)
 		// =========================================================
 		const autoUpdateToggle = document.getElementById("autoUpdateToggle");
 
@@ -3824,6 +3761,62 @@
 		if (localStorage.getItem(AUTO_UPDATE_KEY) === "on" && sessionStorage.getItem("browos-autoupdate-done") !== "1") {
 			performSilentRefreshAndAnimatedReboot();
 			return;
+		}
+
+		async function performFullBrowOSReset() {
+			isReconcilingStorage = true;
+			extSettingsCache = {};
+			try {
+				localStorage.clear();
+				sessionStorage.clear();
+			} catch (e) {}
+
+			try {
+				if ("caches" in window) {
+					const keys = await caches.keys();
+					await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+				}
+			} catch (e) {}
+
+			try {
+				if ("serviceWorker" in navigator) {
+					const regs = await navigator.serviceWorker.getRegistrations();
+					await Promise.all(regs.map(function (r) { return r.unregister().catch(function () {}); }));
+				}
+			} catch (e) {}
+
+			try {
+				if (window.indexedDB && typeof indexedDB.databases === "function") {
+					const dbs = await indexedDB.databases();
+					await Promise.all(
+						dbs.map(function (db) {
+							return new Promise(function (res) {
+								if (!db || !db.name) { res(); return; }
+								const req = indexedDB.deleteDatabase(db.name);
+								req.onsuccess = req.onerror = req.onblocked = res;
+							});
+						})
+					);
+				} else {
+					["browos-profiles", "browos-files", "browos-ext-settings-db", "browos-filestore"].forEach(function (name) {
+						try { indexedDB.deleteDatabase(name); } catch (e) {}
+					});
+				}
+			} catch (e) {}
+
+			location.reload();
+		}
+
+		const resetDataBtn = document.getElementById("bosResetDataBtn");
+		if (resetDataBtn) {
+			resetDataBtn.onclick = async function () {
+				if (!confirm("Are you sure? This will reset all files, app data, databases, and caches for BrowOS and reboot it.")) {
+					return;
+				}
+				resetDataBtn.disabled = true;
+				resetDataBtn.textContent = "Resetting...";
+				await performFullBrowOSReset();
+			};
 		}
 
 		// =========================================================
@@ -3899,80 +3892,89 @@
 		}
 
 		// =========================================================
-		// ABOUT ACCOUNT STATUS & SECRET CODES ("game"/"dino", "midi", "k3-main-dev", "browos-friend", "reset-status")
+		// SHA-256 HASHED SECRET CODES & ACCOUNT STATUS (Friend = Purple, Main Dev = Cyan)
 		// =========================================================
-		const ACCOUNT_STATUS_TIERS = {
-			standard: {
-				label: "Standard User",
-				gradients: [],
-				defaultGradient: "none",
-			},
-			friend: {
-				label: "Friend",
-				gradients: [
-					{ id: "purple", label: "Purple" },
-				],
-				defaultGradient: "purple",
-			},
-			maindev: {
-				label: "Main Dev",
-				gradients: [
-					{ id: "purple", label: "Purple" },
-					{ id: "cyan", label: "Cyan" },
-					{ id: "golden", label: "Golden" },
-				],
-				defaultGradient: "purple",
-			},
-		};
+		const MAIN_DEV_HASH = "e0f3d79e098bfdc8d19e519263418f3b28336fe9a646e31a9ff44fd457593aa2";
+		const FRIEND_HASH = "e7911a084152a5c3090265f2694f3e07ef198f865d4f7f81d187e649f773b497";
+		const RESET_STATUS_HASH = "e1f6593fa1c0968aa066a901e41c78300e1bc3144a030f5f701eb2c27894bdad";
+		const GAME_HASHES = new Set([
+			"62849e9368e9f887d3979a96f59595a93d4c052b13a71f72b09300e6ba7be4a9", // game
+			"697455fd9be115f03923eb22f3c4213e2a79928f4040a480f685a26f7bc597e4", // dino
+		]);
+		const MIDI_HASH = "59b9560542c83a51bd76d725cd271bd43f712f23e2ff233d9d7d4debd951c456"; // midi
 
-		function getAccountStatusTier() {
-			const raw = localStorage.getItem(ACCOUNT_STATUS_KEY);
-			return raw === "maindev" || raw === "friend" ? raw : "standard";
-		}
-
-		function getAccountStatusGradient(tierKey) {
-			const tier = ACCOUNT_STATUS_TIERS[tierKey] || ACCOUNT_STATUS_TIERS.standard;
-			if (!tier.gradients.length) return "none";
-			const saved = localStorage.getItem(ACCOUNT_GRADIENT_KEY);
-			const allowedIds = tier.gradients.map(function (g) { return g.id; });
-			return allowedIds.includes(saved) ? saved : tier.defaultGradient;
+		async function sha256Hex(text) {
+			const data = new TextEncoder().encode(text);
+			if (window.crypto && crypto.subtle && typeof crypto.subtle.digest === "function") {
+				const buf = await crypto.subtle.digest("SHA-256", data);
+				return Array.from(new Uint8Array(buf))
+					.map(function (b) { return b.toString(16).padStart(2, "0"); })
+					.join("");
+			}
+			// Fallback deterministic SHA-256 for non-secure (http://) contexts
+			const K = [
+				0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+				0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+				0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+				0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+				0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+				0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+				0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+				0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+			];
+			let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+			const l = data.length;
+			const bitLen = l * 8;
+			const totalLen = (((l + 8) >> 6) + 1) * 64;
+			const padded = new Uint8Array(totalLen);
+			padded.set(data);
+			padded[l] = 0x80;
+			const view = new DataView(padded.buffer);
+			view.setUint32(totalLen - 8, Math.floor(bitLen / 0x100000000), false);
+			view.setUint32(totalLen - 4, bitLen >>> 0, false);
+			const W = new Uint32Array(64);
+			for (let offset = 0; offset < totalLen; offset += 64) {
+				for (let i = 0; i < 16; i++) W[i] = view.getUint32(offset + i * 4, false);
+				for (let i = 16; i < 64; i++) {
+					const s0 = ((W[i-15] >>> 7) | (W[i-15] << 25)) ^ ((W[i-15] >>> 18) | (W[i-15] << 14)) ^ (W[i-15] >>> 3);
+					const s1 = ((W[i-2] >>> 17) | (W[i-2] << 15)) ^ ((W[i-2] >>> 19) | (W[i-2] << 13)) ^ (W[i-2] >>> 10);
+					W[i] = (W[i-16] + s0 + W[i-7] + s1) >>> 0;
+				}
+				let [a, b, c, d, e, f, g, h] = H;
+				for (let i = 0; i < 64; i++) {
+					const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+					const ch = (e & f) ^ (~e & g);
+					const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+					const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+					const maj = (a & b) ^ (a & c) ^ (b & c);
+					const temp2 = (S0 + maj) >>> 0;
+					h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+				}
+				H = [
+					(H[0]+a)>>>0,(H[1]+b)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,
+					(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0
+				];
+			}
+			return H.map(function (x) { return x.toString(16).padStart(8, "0"); }).join("");
 		}
 
 		function refreshAccountStatusUI() {
 			const card = document.getElementById("bosAccountStatusCard");
 			const badge = document.getElementById("bosAccountStatusBadge");
-			const gradRow = document.getElementById("bosAccountGradientRow");
-			const swatchesEl = document.getElementById("bosAccountGradientSwatches");
-			if (!card || !badge || !gradRow || !swatchesEl) return;
+			if (!card || !badge) return;
 
-			const tierKey = getAccountStatusTier();
-			const tier = ACCOUNT_STATUS_TIERS[tierKey] || ACCOUNT_STATUS_TIERS.standard;
-			const activeGrad = getAccountStatusGradient(tierKey);
+			const storedHash = (localStorage.getItem(ACCOUNT_STATUS_HASH_KEY) || "").trim().toLowerCase();
 
-			badge.textContent = tier.label;
-			card.dataset.statusGradient = activeGrad;
-
-			if (!tier.gradients.length) {
-				gradRow.hidden = true;
-				swatchesEl.innerHTML = "";
-				return;
+			if (storedHash === MAIN_DEV_HASH) {
+				badge.textContent = "Main Dev";
+				card.dataset.statusGradient = "cyan";
+			} else if (storedHash === FRIEND_HASH) {
+				badge.textContent = "Friend";
+				card.dataset.statusGradient = "purple";
+			} else {
+				badge.textContent = "Standard User";
+				card.dataset.statusGradient = "none";
 			}
-
-			gradRow.hidden = false;
-			swatchesEl.innerHTML = "";
-
-			tier.gradients.forEach(function (g) {
-				const btn = document.createElement("button");
-				btn.type = "button";
-				btn.className = "bos-gradient-btn" + (activeGrad === g.id ? " active" : "");
-				btn.dataset.grad = g.id;
-				btn.textContent = g.label;
-				btn.onclick = function () {
-					persistSettingKey(ACCOUNT_GRADIENT_KEY, g.id);
-					refreshAccountStatusUI();
-				};
-				swatchesEl.appendChild(btn);
-			});
 		}
 
 		refreshAccountStatusUI();
@@ -3996,7 +3998,7 @@
 			closeSecretCodeBtn.onclick = function () { secretCodeModal.classList.remove("open"); };
 		}
 
-		// --- Secret Game: eyeBROW ---
+		// --- Secret Game: eyeBROW (Easy & Forgiving Tuning) ---
 		const eyebrowGameModal = document.getElementById("bosEyebrowGameModal");
 		const eyebrowCanvas = document.getElementById("bosEyebrowCanvas");
 		let eyebrowGameRunning = false;
@@ -4012,7 +4014,7 @@
 			let best = parseInt(localStorage.getItem("browos-eyebrow-best") || "0", 10) || 0;
 			if (bestEl) bestEl.textContent = String(best);
 
-			let eye = { x: 64, y: 80, vy: 0, r: 16 };
+			let eye = { x: 68, y: 85, vy: 0, r: 12 };
 			let pipes = [];
 			let frame = 0;
 			let score = 0;
@@ -4020,12 +4022,12 @@
 			eyebrowGameRunning = true;
 
 			function resetGame() {
-				eye = { x: 64, y: 80, vy: 0, r: 16 };
+				eye = { x: 68, y: 85, vy: 0, r: 12 };
 				pipes = [];
 				frame = 0;
 				score = 0;
 				dead = false;
-				if (hud) hud.textContent = "HOP THROUGH THE TABS";
+				if (hud) hud.textContent = "TAP OR SPACE TO HOP";
 				if (scoreEl) scoreEl.textContent = "0";
 			}
 
@@ -4034,7 +4036,7 @@
 					resetGame();
 					return;
 				}
-				eye.vy = -5.4;
+				eye.vy = -3.8;
 			}
 
 			eyebrowCanvas.onpointerdown = function (e) {
@@ -4062,17 +4064,24 @@
 
 				if (!dead) {
 					frame++;
-					eye.vy += 0.28;
+					eye.vy = Math.min(4.2, eye.vy + 0.14);
 					eye.y += eye.vy;
 
-					if (frame % 85 === 0) {
-						const gapY = 36 + Math.random() * 68;
-						pipes.push({ x: eyebrowCanvas.width + 10, gapY: gapY, gapH: 58, passed: false });
+					// Soft top ceiling bounce instead of instant crash
+					if (eye.y - eye.r < 2) {
+						eye.y = eye.r + 2;
+						if (eye.vy < 0) eye.vy = 0;
+					}
+
+					if (frame === 60 || (frame > 60 && (frame - 60) % 135 === 0)) {
+						const gapH = 88;
+						const gapY = 22 + Math.random() * (eyebrowCanvas.height - gapH - 44);
+						pipes.push({ x: eyebrowCanvas.width + 12, gapY: gapY, gapH: gapH, passed: false });
 					}
 
 					for (let i = pipes.length - 1; i >= 0; i--) {
 						const p = pipes[i];
-						p.x -= 2.4;
+						p.x -= 1.65;
 
 						if (!p.passed && p.x + 22 < eye.x) {
 							p.passed = true;
@@ -4085,10 +4094,12 @@
 							}
 						}
 
+						// Forgiving hitbox
+						const hitPad = 4;
 						if (
-							eye.x + eye.r - 3 > p.x &&
-							eye.x - eye.r + 3 < p.x + 24 &&
-							(eye.y - eye.r + 3 < p.gapY || eye.y + eye.r - 3 > p.gapY + p.gapH)
+							eye.x + eye.r - hitPad > p.x &&
+							eye.x - eye.r + hitPad < p.x + 22 &&
+							(eye.y - eye.r + hitPad < p.gapY || eye.y + eye.r - hitPad > p.gapY + p.gapH)
 						) {
 							dead = true;
 							if (hud) hud.textContent = "CRASHED · TAP TO RETRY";
@@ -4097,7 +4108,7 @@
 						if (p.x < -30) pipes.splice(i, 1);
 					}
 
-					if (eye.y - eye.r < 0 || eye.y + eye.r > eyebrowCanvas.height) {
+					if (eye.y + eye.r > eyebrowCanvas.height) {
 						dead = true;
 						if (hud) hud.textContent = "CRASHED · TAP TO RETRY";
 					}
@@ -4107,30 +4118,30 @@
 
 				ctx.fillStyle = "#3b82f6";
 				pipes.forEach(function (p) {
-					ctx.fillRect(p.x, 0, 24, p.gapY);
-					ctx.fillRect(p.x, p.gapY + p.gapH, 24, eyebrowCanvas.height - (p.gapY + p.gapH));
+					ctx.fillRect(p.x, 0, 22, p.gapY);
+					ctx.fillRect(p.x, p.gapY + p.gapH, 22, eyebrowCanvas.height - (p.gapY + p.gapH));
 				});
 
 				ctx.fillStyle = "#ffffff";
 				ctx.beginPath();
-				ctx.ellipse(eye.x, eye.y, 18, 13, 0, 0, Math.PI * 2);
+				ctx.ellipse(eye.x, eye.y, 16, 11.5, 0, 0, Math.PI * 2);
 				ctx.fill();
 
 				ctx.fillStyle = dead ? "#ef4444" : "#8e5cf7";
 				ctx.beginPath();
-				ctx.arc(eye.x + 4, eye.y, 6.5, 0, Math.PI * 2);
+				ctx.arc(eye.x + 3.5, eye.y, 5.8, 0, Math.PI * 2);
 				ctx.fill();
 
 				ctx.fillStyle = "#090a0f";
 				ctx.beginPath();
-				ctx.arc(eye.x + 5, eye.y, 3, 0, Math.PI * 2);
+				ctx.arc(eye.x + 4.5, eye.y, 2.7, 0, Math.PI * 2);
 				ctx.fill();
 
 				ctx.save();
-				ctx.translate(eye.x, eye.y - 16);
-				ctx.rotate(Math.max(-0.4, Math.min(0.45, eye.vy * 0.06)));
+				ctx.translate(eye.x, eye.y - 14);
+				ctx.rotate(Math.max(-0.35, Math.min(0.4, eye.vy * 0.06)));
 				ctx.fillStyle = "#e9d5ff";
-				ctx.fillRect(-15, -3, 30, 5);
+				ctx.fillRect(-13, -2.5, 26, 4.5);
 				ctx.restore();
 
 				requestAnimationFrame(loop);
@@ -4297,35 +4308,36 @@
 			};
 		}
 
-		function submitSecretCode() {
+		async function submitSecretCode() {
 			const code = (secretCodeInput ? secretCodeInput.value : "").trim().toLowerCase();
-			if (code === "game" || code === "dino") {
+			if (!code) return;
+
+			const digest = await sha256Hex(code);
+
+			if (GAME_HASHES.has(digest)) {
 				secretCodeModal.classList.remove("open");
 				launchEyebrowGame();
 				return;
 			}
-			if (code === "midi") {
+			if (digest === MIDI_HASH) {
 				secretCodeModal.classList.remove("open");
 				launchMidiMapperModal();
 				return;
 			}
-			if (code === "k3-main-dev" || code === "maindev" || code === "main-dev") {
-				persistSettingKey(ACCOUNT_STATUS_KEY, "maindev");
-				persistSettingKey(ACCOUNT_GRADIENT_KEY, getAccountStatusGradient("maindev"));
+			if (digest === MAIN_DEV_HASH) {
+				persistSettingKey(ACCOUNT_STATUS_HASH_KEY, MAIN_DEV_HASH);
 				refreshAccountStatusUI();
 				secretCodeModal.classList.remove("open");
 				return;
 			}
-			if (code === "browos-friend" || code === "friend") {
-				persistSettingKey(ACCOUNT_STATUS_KEY, "friend");
-				persistSettingKey(ACCOUNT_GRADIENT_KEY, "purple");
+			if (digest === FRIEND_HASH) {
+				persistSettingKey(ACCOUNT_STATUS_HASH_KEY, FRIEND_HASH);
 				refreshAccountStatusUI();
 				secretCodeModal.classList.remove("open");
 				return;
 			}
-			if (code === "reset-status" || code === "standard") {
-				persistSettingKey(ACCOUNT_STATUS_KEY, "standard");
-				persistSettingKey(ACCOUNT_GRADIENT_KEY, "none");
+			if (digest === RESET_STATUS_HASH) {
+				persistSettingKey(ACCOUNT_STATUS_HASH_KEY, null);
 				refreshAccountStatusUI();
 				secretCodeModal.classList.remove("open");
 				return;
