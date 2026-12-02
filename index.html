@@ -3922,19 +3922,14 @@
 		}
 
 		// =========================================================
-		// SHA-256 HASHED SECRET CODES & ACCOUNT STATUS (Friend = Purple, Main Dev = Cyan)
+		// SECRET CODES & ACCOUNT STATUS (game/dino/midi plaintext; status codes SHA-256)
 		// =========================================================
-		const MAIN_DEV_HASH = "f549e5e5e7a8c9630eb0c4d7db2012978d70fa694f3d5646f3d0b5a4d9cc8c54";
-		const FRIEND_HASH = "f644d0c7e09753c82c5c64dbdc662f004da11f74267e4f8c9f15a960cb8306ba";
+		const MAIN_DEV_HASH = "74d19129c70be561f33c33dded5b1a5971c7c28fe629a5332d227ef38d9f810c";
+		const FRIEND_HASH = "7388a7fd7c0904cd10a1bc592f7b19412ea5cb12ef639a75bb412266810d5081";
 		const RESET_STATUS_HASHES = new Set([
-			"e1f6593fa1c0968aa066a901e41c78300e1bc3144a030f5f701eb2c27894bdad", // reset-status
-			"584b445303be4d809ba2a04b4a334e8bbde56fc927da05c38b068be7288f65d0", // standard
+			"38a57713191944917a9f54437e58d26410f34068e503d5eb8588f1da009d4406",
+			"584b445303be4d809ba2a04b4a334e8bbde56fc927da05c38b068be7288f65d0",
 		]);
-		const GAME_HASHES = new Set([
-			"62849e9368e9f887d3979a96f59595a93d4c052b13a71f72b09300e6ba7be4a9", // game
-			"697455fd9be115f03923eb22f3c4213e2a79928f4040a480f685a26f7bc597e4", // dino
-		]);
-		const MIDI_HASH = "59b9560542c83a51bd76d725cd271bd43f712f23e2ff233d9d7d4debd951c456"; // midi
 
 		function sha256FallbackHex(bytes) {
 			const K = [
@@ -3961,26 +3956,32 @@
 			for (let offset = 0; offset < totalLen; offset += 64) {
 				for (let i = 0; i < 16; i++) W[i] = view.getUint32(offset + i * 4, false);
 				for (let i = 16; i < 64; i++) {
-					const s0 = ((W[i-15] >>> 7) | (W[i-15] << 25)) ^ ((W[i-15] >>> 18) | (W[i-15] << 14)) ^ (W[i-15] >>> 3);
-					const s1 = ((W[i-2] >>> 17) | (W[i-2] << 15)) ^ ((W[i-2] >>> 19) | (W[i-2] << 13)) ^ (W[i-2] >>> 10);
-					W[i] = (W[i-16] + s0 + W[i-7] + s1) >>> 0;
+					const x15 = W[i - 15];
+					const x2 = W[i - 2];
+					const s0 = (((x15 >>> 7) | (x15 << 25)) ^ ((x15 >>> 18) | (x15 << 14)) ^ (x15 >>> 3)) >>> 0;
+					const s1 = (((x2 >>> 17) | (x2 << 15)) ^ ((x2 >>> 19) | (x2 << 13)) ^ (x2 >>> 10)) >>> 0;
+					W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
 				}
-				let [a, b, c, d, e, f, g, h] = H;
+				let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
 				for (let i = 0; i < 64; i++) {
-					const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-					const ch = (e & f) ^ (~e & g);
+					const S1 = (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) >>> 0;
+					const ch = ((e & f) ^ (~e & g)) >>> 0;
 					const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
-					const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-					const maj = (a & b) ^ (a & c) ^ (b & c);
+					const S0 = (((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) >>> 0;
+					const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
 					const temp2 = (S0 + maj) >>> 0;
 					h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
 				}
-				H = [
-					(H[0]+a)>>>0,(H[1]+b)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,
-					(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0
-				];
+				H[0] = (H[0] + a) >>> 0;
+				H[1] = (H[1] + b) >>> 0;
+				H[2] = (H[2] + c) >>> 0;
+				H[3] = (H[3] + d) >>> 0;
+				H[4] = (H[4] + e) >>> 0;
+				H[5] = (H[5] + f) >>> 0;
+				H[6] = (H[6] + g) >>> 0;
+				H[7] = (H[7] + h) >>> 0;
 			}
-			return H.map(function (x) { return x.toString(16).padStart(8, "0"); }).join("");
+			return H.map(function (x) { return (x >>> 0).toString(16).padStart(8, "0"); }).join("");
 		}
 
 		async function sha256Hex(text) {
@@ -4350,18 +4351,19 @@
 			const code = (secretCodeInput ? secretCodeInput.value : "").trim().toLowerCase();
 			if (!code) return;
 
-			const digest = await sha256Hex(code);
-
-			if (GAME_HASHES.has(digest)) {
+			if (code === "game" || code === "dino") {
 				secretCodeModal.classList.remove("open");
 				launchEyebrowGame();
 				return;
 			}
-			if (digest === MIDI_HASH) {
+			if (code === "midi") {
 				secretCodeModal.classList.remove("open");
 				launchMidiMapperModal();
 				return;
 			}
+
+			const digest = await sha256Hex(code);
+
 			if (digest === MAIN_DEV_HASH) {
 				persistSettingKey(ACCOUNT_STATUS_HASH_KEY, MAIN_DEV_HASH);
 				refreshAccountStatusUI();
