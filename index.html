@@ -253,8 +253,21 @@
 			align-items: center;
 			justify-content: space-between;
 			gap: 8px;
+			flex-wrap: wrap;
 			font-size: 13px;
 			font-weight: 600;
+		}
+
+		.bos-storage-header-right {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.bos-storage-recalc-btn {
+			padding: 4px 10px !important;
+			font-size: 11.5px !important;
+			border-radius: 8px !important;
 		}
 
 		.bos-storage-track {
@@ -2781,11 +2794,14 @@
 				<div class="settings-page" id="dataPage">
 					<h2>Data</h2>
 
-					<!-- Storage Usage Bar Graph -->
+					<!-- Storage Usage Bar Graph + Live Recalculate Button -->
 					<div class="bos-storage-card" id="bosStorageCard">
 						<div class="bos-storage-header">
 							<span>Browser Storage Usage</span>
-							<span id="bosStoragePercentLabel">Calculating...</span>
+							<div class="bos-storage-header-right">
+								<span id="bosStoragePercentLabel">Calculating...</span>
+								<button type="button" class="app-button bos-storage-recalc-btn" id="bosStorageRecalcBtn">Recalculate</button>
+							</div>
 						</div>
 						<div class="bos-storage-track">
 							<div class="bos-storage-seg-files" id="bosStorageFilesBar" style="width:0%"></div>
@@ -2902,7 +2918,6 @@
 
 					<div class="button-row" style="margin-top:10px;">
 						<button type="button" class="app-button" id="openSecretCodeModalBtn">Enter code</button>
-						<button class="reset-button" id="resetSettingsButton">Reset settings</button>
 					</div>
 				</div>
 
@@ -3820,7 +3835,7 @@
 		}
 
 		// =========================================================
-		// STORAGE USAGE BAR GRAPH (SETTINGS -> DATA)
+		// STORAGE USAGE BAR GRAPH & RECALCULATE BUTTON (SETTINGS -> DATA)
 		// =========================================================
 		function formatBytesHuman(bytes) {
 			if (!bytes || bytes <= 0) return "0 MB";
@@ -3891,27 +3906,37 @@
 			}
 		}
 
+		const storageRecalcBtn = document.getElementById("bosStorageRecalcBtn");
+		if (storageRecalcBtn) {
+			storageRecalcBtn.onclick = async function () {
+				const orig = storageRecalcBtn.textContent;
+				storageRecalcBtn.disabled = true;
+				storageRecalcBtn.textContent = "Calculating...";
+				await refreshStorageBreakdownGraph();
+				storageRecalcBtn.textContent = "Updated";
+				setTimeout(function () {
+					storageRecalcBtn.textContent = orig;
+					storageRecalcBtn.disabled = false;
+				}, 900);
+			};
+		}
+
 		// =========================================================
 		// SHA-256 HASHED SECRET CODES & ACCOUNT STATUS (Friend = Purple, Main Dev = Cyan)
 		// =========================================================
-		const MAIN_DEV_HASH = "e0f3d79e098bfdc8d19e519263418f3b28336fe9a646e31a9ff44fd457593aa2";
-		const FRIEND_HASH = "e7911a084152a5c3090265f2694f3e07ef198f865d4f7f81d187e649f773b497";
-		const RESET_STATUS_HASH = "e1f6593fa1c0968aa066a901e41c78300e1bc3144a030f5f701eb2c27894bdad";
+		const MAIN_DEV_HASH = "f549e5e5e7a8c9630eb0c4d7db2012978d70fa694f3d5646f3d0b5a4d9cc8c54";
+		const FRIEND_HASH = "f644d0c7e09753c82c5c64dbdc662f004da11f74267e4f8c9f15a960cb8306ba";
+		const RESET_STATUS_HASHES = new Set([
+			"e1f6593fa1c0968aa066a901e41c78300e1bc3144a030f5f701eb2c27894bdad", // reset-status
+			"584b445303be4d809ba2a04b4a334e8bbde56fc927da05c38b068be7288f65d0", // standard
+		]);
 		const GAME_HASHES = new Set([
 			"62849e9368e9f887d3979a96f59595a93d4c052b13a71f72b09300e6ba7be4a9", // game
 			"697455fd9be115f03923eb22f3c4213e2a79928f4040a480f685a26f7bc597e4", // dino
 		]);
 		const MIDI_HASH = "59b9560542c83a51bd76d725cd271bd43f712f23e2ff233d9d7d4debd951c456"; // midi
 
-		async function sha256Hex(text) {
-			const data = new TextEncoder().encode(text);
-			if (window.crypto && crypto.subtle && typeof crypto.subtle.digest === "function") {
-				const buf = await crypto.subtle.digest("SHA-256", data);
-				return Array.from(new Uint8Array(buf))
-					.map(function (b) { return b.toString(16).padStart(2, "0"); })
-					.join("");
-			}
-			// Fallback deterministic SHA-256 for non-secure (http://) contexts
+		function sha256FallbackHex(bytes) {
 			const K = [
 				0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
 				0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -3923,11 +3948,11 @@
 				0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
 			];
 			let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
-			const l = data.length;
+			const l = bytes.length;
 			const bitLen = l * 8;
 			const totalLen = (((l + 8) >> 6) + 1) * 64;
 			const padded = new Uint8Array(totalLen);
-			padded.set(data);
+			padded.set(bytes);
 			padded[l] = 0x80;
 			const view = new DataView(padded.buffer);
 			view.setUint32(totalLen - 8, Math.floor(bitLen / 0x100000000), false);
@@ -3956,6 +3981,19 @@
 				];
 			}
 			return H.map(function (x) { return x.toString(16).padStart(8, "0"); }).join("");
+		}
+
+		async function sha256Hex(text) {
+			const data = new TextEncoder().encode(text);
+			if (window.crypto && crypto.subtle && typeof crypto.subtle.digest === "function") {
+				try {
+					const buf = await crypto.subtle.digest("SHA-256", data);
+					return Array.from(new Uint8Array(buf))
+						.map(function (b) { return b.toString(16).padStart(2, "0"); })
+						.join("");
+				} catch (e) {}
+			}
+			return sha256FallbackHex(data);
 		}
 
 		function refreshAccountStatusUI() {
@@ -4336,7 +4374,7 @@
 				secretCodeModal.classList.remove("open");
 				return;
 			}
-			if (digest === RESET_STATUS_HASH) {
+			if (RESET_STATUS_HASHES.has(digest)) {
 				persistSettingKey(ACCOUNT_STATUS_HASH_KEY, null);
 				refreshAccountStatusUI();
 				secretCodeModal.classList.remove("open");
