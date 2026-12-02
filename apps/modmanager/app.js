@@ -1,10 +1,13 @@
-// BrowOS Root & Mod Manager — Fixed Collapsible Folder Tree, Mod Groups, .browmod Import/Export & ASCII Patching Reboot
+// Standalone Mod Manager App Controller (apps/modmanager/app.js)
+// Shares storage keys with js/builtin-updates.js, includes plain-text 3210123 verification PIN,
+// and renders the Figlet ASCII Rooting/Patching reboot screen.
 
 (function () {
 	const ROOT_ENABLED_KEY = "browos-root-enabled";
 	const MODS_STORE_KEY = "browos-mods-v2";
 	const MOD_GROUPS_KEY = "browos-mod-groups-v1";
 	const CUSTOM_VFS_FILES_KEY = "browos-mod-custom-files-v1";
+	const VERIFICATION_PIN = "3210123";
 
 	function loadJson(key, fallback) {
 		try {
@@ -33,8 +36,9 @@
 	let customVfsFiles = loadJson(CUSTOM_VFS_FILES_KEY, {});
 	if (!customVfsFiles || typeof customVfsFiles !== "object") customVfsFiles = {};
 
-	// Persistent folder open/collapsed state so re-renders never break folder minimization
-	const expandedFolders = new Set(["/", "js", "css", "apps"]);
+	const expandedFolders = new Set(["js", "css", "apps"]);
+	let selectedTreePath = "js/browser.js";
+	let selectedModId = null;
 
 	function persistAll() {
 		saveJson(MODS_STORE_KEY, modsList);
@@ -49,7 +53,6 @@
 			.replace(/\/+/g, "/");
 	}
 
-	// Automatically ensures target file & its parent folders exist in the virtual mod tree
 	function ensureTargetPathExists(rawPath, initialContent) {
 		const clean = cleanRelPath(rawPath);
 		if (!clean) return "";
@@ -68,32 +71,68 @@
 		return clean;
 	}
 
-	// Execute enabled JS/CSS mods on boot if rooted
-	function applyActiveModsOnBoot() {
-		if (!isRooted) return;
-		modsList.forEach((mod) => {
-			if (!mod || !mod.enabled || !mod.content) return;
-			const target = cleanRelPath(mod.path);
-			if (target.endsWith(".css")) {
-				const st = document.createElement("style");
-				st.dataset.browmodId = mod.id;
-				st.textContent = mod.content;
-				document.head.appendChild(st);
-			} else if (target.endsWith(".js")) {
-				try {
-					new Function(mod.content)();
-				} catch (err) {
-					console.warn("[BrowMod] Error in " + mod.name + ":", err);
-				}
+	// Plain-text 3210123 verification modal (explicitly for UI/intent verification, not real security)
+	function requestRootPinVerification(actionLabel, onVerified) {
+		const existing = document.getElementById("mmPinVerifyModal");
+		if (existing) existing.remove();
+
+		const overlay = document.createElement("div");
+		overlay.id = "mmPinVerifyModal";
+		overlay.style.cssText =
+			"position:fixed;inset:0;z-index:99999;background:rgba(8,10,16,0.68);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:16px;";
+
+		overlay.innerHTML = `
+			<div style="width:100%;max-width:350px;background:var(--glass-elevated,rgba(24,26,38,0.94));border:1px solid var(--border-strong,rgba(255,255,255,0.2));border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+				<div style="font-weight:600;font-size:14px;">Verify Root &amp; Mods Action</div>
+				<div style="font-size:12px;opacity:0.85;line-height:1.45;">
+					Enter verification PIN (<code>3210123</code>) to <strong>${actionLabel}</strong>.
+				</div>
+				<div style="font-size:11px;padding:6px 9px;border-radius:8px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.34);color:#fcd34d;">
+					Note: This plain-text PIN (3210123) is only for accidental-tap verification, not for security.
+				</div>
+				<input type="text" id="mmVerifyPinInput" placeholder="3210123" autocomplete="off" style="width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);background:var(--glass-input);color:inherit;font-family:monospace;font-size:14px;text-align:center;letter-spacing:0.12em;">
+				<div id="mmVerifyPinError" style="font-size:12px;color:#f87171;min-height:16px;"></div>
+				<div style="display:flex;justify-content:flex-end;gap:8px;">
+					<button type="button" class="mm-btn" id="mmVerifyPinCancel">Cancel</button>
+					<button type="button" class="mm-btn primary" id="mmVerifyPinConfirm">Verify</button>
+				</div>
+			</div>
+		`;
+
+		document.body.appendChild(overlay);
+
+		const inp = document.getElementById("mmVerifyPinInput");
+		const err = document.getElementById("mmVerifyPinError");
+		const cancelBtn = document.getElementById("mmVerifyPinCancel");
+		const confirmBtn = document.getElementById("mmVerifyPinConfirm");
+
+		function closeModal() {
+			overlay.remove();
+		}
+
+		function submitPin() {
+			if (inp.value.trim() !== VERIFICATION_PIN) {
+				err.textContent = "Incorrect verification PIN (expected 3210123).";
+				inp.focus();
+				return;
+			}
+			closeModal();
+			onVerified();
+		}
+
+		cancelBtn.addEventListener("click", closeModal);
+		confirmBtn.addEventListener("click", submitPin);
+		inp.addEventListener("keydown", (e) => {
+			if (e.key === "Enter") {
+				e.preventDefault();
+				submitPin();
+			} else if (e.key === "Escape") {
+				closeModal();
 			}
 		});
+		setTimeout(() => inp.focus(), 30);
 	}
 
-	applyActiveModsOnBoot();
-
-	// ============================================================================
-	// Figlet ASCII Art Rooting & Patching Screen + Auto-Reboot
-	// ============================================================================
 	const ASCII_BANNERS = {
 		rooting: [
 			" ____   ___   ___ _____ ___ _   _  ____ ",
@@ -112,26 +151,37 @@
 	};
 
 	function runFigletRebootSequence(mode, lines) {
-		const overlay = document.createElement("div");
+		const targetDoc = (function () {
+			try {
+				if (window.parent && window.parent !== window && window.parent.document) {
+					return window.parent.document;
+				}
+			} catch (e) {}
+			return document;
+		})();
+
+		const targetWin = targetDoc.defaultView || window;
+
+		const overlay = targetDoc.createElement("div");
 		overlay.style.cssText =
 			"position:fixed;inset:0;z-index:999999;background:#050608;color:#4ade80;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:flex;flex-direction:column;justify-content:center;padding:28px;box-sizing:border-box;overflow:hidden;";
 
-		const bannerPre = document.createElement("pre");
+		const bannerPre = targetDoc.createElement("pre");
 		bannerPre.style.cssText =
 			"margin:0 0 18px;font-size:clamp(9px,2.1vw,15px);line-height:1.15;color:#a855f7;text-shadow:0 0 18px rgba(168,85,247,0.45);overflow-x:auto;";
 		bannerPre.textContent = mode === "root" ? ASCII_BANNERS.rooting : ASCII_BANNERS.patching;
 
-		const logBox = document.createElement("div");
+		const logBox = targetDoc.createElement("div");
 		logBox.style.cssText =
 			"display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45;max-width:680px;";
 
 		overlay.append(bannerPre, logBox);
-		document.body.appendChild(overlay);
+		targetDoc.body.appendChild(overlay);
 
 		let step = 0;
 		function nextLog() {
 			if (step < lines.length) {
-				const row = document.createElement("div");
+				const row = targetDoc.createElement("div");
 				row.textContent = lines[step];
 				if (lines[step].startsWith("[WARN]")) row.style.color = "#fbbf24";
 				else if (lines[step].startsWith("[BOOT]")) row.style.color = "#38bdf8";
@@ -140,16 +190,13 @@
 				setTimeout(nextLog, 320);
 			} else {
 				setTimeout(() => {
-					location.reload();
+					targetWin.location.reload();
 				}, 550);
 			}
 		}
 		nextLog();
 	}
 
-	// ============================================================================
-	// Build Collapsible Folder Tree Data
-	// ============================================================================
 	function getKnownSystemPaths() {
 		const basePaths = [
 			"index.html",
@@ -169,6 +216,7 @@
 			"apps/terminal/app.js",
 			"apps/codeeditor/codeeditor.js",
 			"apps/browchat/app.js",
+			"apps/modmanager/app.js",
 		];
 
 		const allSet = new Set(basePaths);
@@ -205,115 +253,26 @@
 		return root;
 	}
 
-	// ============================================================================
-	// Root & Mod Manager Window UI
-	// ============================================================================
-	function createOrOpenModManagerWindow() {
-		let win = document.getElementById("modManagerWindow");
-		if (!win) {
-			win = document.createElement("div");
-			win.id = "modManagerWindow";
-			win.className = "app-window";
-			win.dataset.appId = "modmanager";
-			win.dataset.appName = "Root & Mods";
-			win.dataset.appIcon = "icons/settings-icon.png";
-			win.style.cssText = "width:760px;height:520px;top:60px;left:110px;";
+	const rootBadge = document.getElementById("mmRootBadge");
+	const rootToggleBtn = document.getElementById("mmRootToggleBtn");
+	const treeFilterInput = document.getElementById("mmTreeFilter");
+	const treeContainer = document.getElementById("mmTreeContainer");
+	const groupsContainer = document.getElementById("mmGroupsContainer");
+	const modsCountLabel = document.getElementById("mmModsCountLabel");
+	const modsListEl = document.getElementById("mmModsList");
+	const editorTitleEl = document.getElementById("mmEditorTitle");
+	const modNameInput = document.getElementById("mmModNameInput");
+	const modTargetInput = document.getElementById("mmModTargetInput");
+	const modGroupSelect = document.getElementById("mmModGroupSelect");
+	const modCodeInput = document.getElementById("mmModCodeInput");
 
-			win.innerHTML = `
-				<div class="window-header">
-					<div class="window-title">
-						<img src="icons/settings-icon.png" alt="">
-						<span>Root &amp; Mod Manager</span>
-					</div>
-					<div class="window-controls">
-						<button class="window-minimize">—</button>
-						<button class="window-close">×</button>
-					</div>
-				</div>
-				<div id="bosModManagerBody" style="display:flex;height:calc(100% - 46px);overflow:hidden;font-size:13px;"></div>
-			`;
-			document.querySelector(".desktop-shell").appendChild(win);
-		}
+	function renderTree() {
+		const filter = (treeFilterInput.value || "").trim().toLowerCase();
+		const paths = getKnownSystemPaths().filter((p) => !filter || p.toLowerCase().includes(filter));
+		const treeRoot = buildFolderTree(paths);
+		treeContainer.innerHTML = "";
 
-		win.classList.add("show");
-		win.classList.remove("minimized");
-		win.dataset.running = "1";
-		renderModManagerUI();
-	}
-
-	let selectedTreePath = "js/browser.js";
-	let selectedModId = null;
-
-	function renderModManagerUI() {
-		const container = document.getElementById("bosModManagerBody");
-		if (!container) return;
-
-		container.innerHTML = `
-			<!-- Left: Collapsible System & Mod File Tree -->
-			<div style="width:245px;min-width:200px;border-right:1px solid rgba(255,255,255,0.12);display:flex;flex-direction:column;background:rgba(0,0,0,0.2);">
-				<div style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;font-weight:600;">
-					<span>System Tree</span>
-					<span style="font-size:11px;padding:2px 7px;border-radius:999px;background:${isRooted ? "rgba(74,222,128,0.2)" : "rgba(248,113,113,0.2)"};color:${isRooted ? "#4ade80" : "#fca5a5"};">
-						${isRooted ? "ROOTED" : "LOCKED"}
-					</span>
-				</div>
-				<div id="bosModTreeContainer" style="flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:2px;"></div>
-				<div style="padding:8px 10px;border-top:1px solid rgba(255,255,255,0.1);display:flex;gap:6px;">
-					<button type="button" id="bosRootToggleBtn" class="app-button" style="flex:1;">
-						${isRooted ? "Unroot System" : "Root BrowOS"}
-					</button>
-				</div>
-			</div>
-
-			<!-- Right: Mod Groups, Mod Editor & .browmod Import/Export -->
-			<div style="flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto;padding:12px 14px;gap:12px;">
-				<!-- Top Toolbar: Groups + .browmod Import/Export + Apply Patch -->
-				<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.1);">
-					<div style="display:flex;flex-wrap:wrap;gap:6px;">
-						<button type="button" class="app-button" id="bosNewModBtn">+ New Mod</button>
-						<button type="button" class="app-button" id="bosNewGroupBtn">+ Group</button>
-						<button type="button" class="app-button" id="bosExportBrowmodBtn">Export .browmod</button>
-						<button type="button" class="app-button" id="bosImportBrowmodBtn">Import .browmod</button>
-						<input type="file" id="bosImportBrowmodInput" accept=".browmod,.json,application/json" hidden>
-					</div>
-					<button type="button" class="app-button" id="bosPatchRebootBtn" style="background:var(--accent,#2196f3);color:#fff;border:none;font-weight:600;">
-						Patch &amp; Reboot
-					</button>
-				</div>
-
-				<!-- Mod Groups Strip (Enable/Disable Multiple Mods with One Switch) -->
-				<div>
-					<div style="font-size:11.5px;font-weight:600;opacity:0.75;margin-bottom:6px;">MOD GROUPS (ONE-CLICK BATCH TOGGLE)</div>
-					<div id="bosModGroupsList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
-				</div>
-
-				<!-- Mods List -->
-				<div>
-					<div style="font-size:11.5px;font-weight:600;opacity:0.75;margin-bottom:6px;">INSTALLED MODS (${modsList.length})</div>
-					<div id="bosInstalledModsList" style="display:flex;flex-direction:column;gap:6px;"></div>
-				</div>
-
-				<!-- Mod Editor -->
-				<div style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);">
-					<div style="font-weight:600;font-size:12.5px;" id="bosModEditorHeading">${selectedModId ? "Edit Mod" : "Create New Mod"}</div>
-					<div style="display:flex;flex-wrap:wrap;gap:6px;">
-						<input type="text" id="bosModNameInput" placeholder="Mod name" style="flex:1;min-width:120px;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.3);color:inherit;">
-						<input type="text" id="bosModTargetInput" value="${selectedTreePath}" placeholder="Target path (creates if missing)" style="flex:1.3;min-width:150px;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.3);color:inherit;">
-						<select id="bosModGroupSelect" style="padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.3);color:inherit;"></select>
-					</div>
-					<textarea id="bosModCodeInput" rows="6" placeholder="Write JS or CSS patch code..." style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.35);color:inherit;font-family:monospace;font-size:12px;"></textarea>
-					<div style="display:flex;justify-content:flex-end;gap:8px;">
-						<button type="button" class="app-button" id="bosSaveModBtn" style="background:var(--accent,#2196f3);color:#fff;border:none;">Save Mod</button>
-					</div>
-				</div>
-			</div>
-		`;
-
-		// Render Collapsible Folder Tree
-		const treeContainer = document.getElementById("bosModTreeContainer");
-		const treeRoot = buildFolderTree(getKnownSystemPaths());
-
-		function renderTreeNode(node, depth) {
+		function walk(node, depth) {
 			const entries = Object.values(node.children).sort((a, b) => {
 				if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
 				return a.name.localeCompare(b.name);
@@ -321,15 +280,19 @@
 
 			entries.forEach((child) => {
 				const row = document.createElement("div");
-				row.style.cssText =
-					"display:flex;align-items:center;gap:5px;padding:4px 6px;padding-left:" +
-					(depth * 14 + 6) +
-					"px;border-radius:6px;cursor:pointer;user-select:none;font-size:12px;" +
-					(child.type === "file" && selectedTreePath === child.path ? "background:rgba(33,150,243,0.28);font-weight:600;" : "");
+				row.className = "mm-tree-row" + (child.type === "file" && selectedTreePath === child.path ? " selected" : "");
+				row.style.paddingLeft = (depth * 14 + 8) + "px";
 
 				if (child.type === "folder") {
-					const isOpen = expandedFolders.has(child.path);
-					row.innerHTML = `<span style="width:12px;display:inline-block;opacity:0.75;">${isOpen ? "▾" : "▸"}</span><span>📁 ${child.name}</span>`;
+					const isOpen = Boolean(filter) || expandedFolders.has(child.path);
+					const arrow = document.createElement("span");
+					arrow.className = "mm-tree-arrow";
+					arrow.textContent = isOpen ? "▾" : "▸";
+
+					const label = document.createElement("span");
+					label.textContent = "📁 " + child.name;
+
+					row.append(arrow, label);
 					row.addEventListener("click", (e) => {
 						e.stopPropagation();
 						if (expandedFolders.has(child.path)) {
@@ -337,45 +300,50 @@
 						} else {
 							expandedFolders.add(child.path);
 						}
-						renderModManagerUI();
+						renderTree();
 					});
 					treeContainer.appendChild(row);
+
 					if (isOpen) {
-						renderTreeNode(child, depth + 1);
+						walk(child, depth + 1);
 					}
 				} else {
-					row.innerHTML = `<span style="width:12px;display:inline-block;"></span><span>📄 ${child.name}</span>`;
+					const spacer = document.createElement("span");
+					spacer.className = "mm-tree-arrow";
+
+					const label = document.createElement("span");
+					label.textContent = "📄 " + child.name;
+
+					row.append(spacer, label);
 					row.addEventListener("click", (e) => {
 						e.stopPropagation();
 						selectedTreePath = child.path;
-						const targetInp = document.getElementById("bosModTargetInput");
-						if (targetInp) targetInp.value = child.path;
-						renderModManagerUI();
+						modTargetInput.value = child.path;
+						renderTree();
 					});
 					treeContainer.appendChild(row);
 				}
 			});
 		}
 
-		renderTreeNode(treeRoot, 0);
+		walk(treeRoot, 0);
+	}
 
-		// Render Mod Groups
-		const groupsWrap = document.getElementById("bosModGroupsList");
-		const groupSel = document.getElementById("bosModGroupSelect");
-		groupSel.innerHTML = "";
+	function renderGroups() {
+		groupsContainer.innerHTML = "";
+		modGroupSelect.innerHTML = "";
 
 		modGroups.forEach((grp) => {
 			const opt = document.createElement("option");
 			opt.value = grp;
 			opt.textContent = grp;
-			groupSel.appendChild(opt);
+			modGroupSelect.appendChild(opt);
 
 			const groupMods = modsList.filter((m) => (m.group || "General") === grp);
 			const allEnabled = groupMods.length > 0 && groupMods.every((m) => m.enabled);
 
 			const pill = document.createElement("label");
-			pill.style.cssText =
-				"display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);cursor:pointer;font-size:12px;";
+			pill.className = "mm-group-pill" + (allEnabled ? " active" : "");
 
 			const cb = document.createElement("input");
 			cb.type = "checkbox";
@@ -388,230 +356,248 @@
 					}
 				});
 				persistAll();
-				renderModManagerUI();
+				renderAll();
 			});
 
-			const lbl = document.createElement("span");
-			lbl.textContent = `${grp} (${groupMods.length})`;
-			pill.append(cb, lbl);
-			groupsWrap.appendChild(pill);
+			const span = document.createElement("span");
+			span.textContent = `${grp} (${groupMods.length})`;
+			pill.append(cb, span);
+			groupsContainer.appendChild(pill);
 		});
+	}
 
-		// Render Installed Mods
-		const modsWrap = document.getElementById("bosInstalledModsList");
+	function renderMods() {
+		modsCountLabel.textContent = `Installed Mods (${modsList.length})`;
+		modsListEl.innerHTML = "";
+
 		if (!modsList.length) {
-			modsWrap.innerHTML = `<div style="opacity:0.65;font-size:12px;padding:6px 0;">No mods created yet.</div>`;
-		} else {
-			modsList.forEach((mod) => {
-				const row = document.createElement("div");
-				row.style.cssText =
-					"display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);";
+			const empty = document.createElement("div");
+			empty.className = "mm-hint";
+			empty.textContent = "No mods installed yet. Create one below or import a .browmod file.";
+			modsListEl.appendChild(empty);
+			return;
+		}
 
-				const left = document.createElement("label");
-				left.style.cssText = "display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer;";
-				const cb = document.createElement("input");
-				cb.type = "checkbox";
-				cb.checked = Boolean(mod.enabled);
-				cb.addEventListener("change", () => {
-					mod.enabled = cb.checked;
-					persistAll();
-				});
+		modsList.forEach((mod) => {
+			const row = document.createElement("div");
+			row.className = "mm-mod-row";
 
-				const meta = document.createElement("div");
-				meta.style.cssText = "min-width:0;display:flex;flex-direction:column;";
-				meta.innerHTML = `<span style="font-weight:600;">${mod.name} <span style="opacity:0.6;font-weight:400;">[${mod.group || "General"}]</span></span><span style="font-size:11px;opacity:0.68;">Target: ${mod.path}</span>`;
-				left.append(cb, meta);
+			const label = document.createElement("label");
+			label.className = "mm-mod-label";
 
-				const right = document.createElement("div");
-				right.style.cssText = "display:flex;gap:5px;";
-
-				const editBtn = document.createElement("button");
-				editBtn.type = "button";
-				editBtn.className = "app-button";
-				editBtn.textContent = "Edit";
-				editBtn.addEventListener("click", () => {
-					selectedModId = mod.id;
-					document.getElementById("bosModEditorHeading").textContent = "Edit Mod: " + mod.name;
-					document.getElementById("bosModNameInput").value = mod.name;
-					document.getElementById("bosModTargetInput").value = mod.path;
-					document.getElementById("bosModGroupSelect").value = mod.group || "General";
-					document.getElementById("bosModCodeInput").value = mod.content || "";
-				});
-
-				const delBtn = document.createElement("button");
-				delBtn.type = "button";
-				delBtn.className = "app-button";
-				delBtn.style.color = "#f87171";
-				delBtn.textContent = "×";
-				delBtn.addEventListener("click", () => {
-					modsList = modsList.filter((m) => m.id !== mod.id);
-					if (selectedModId === mod.id) selectedModId = null;
-					persistAll();
-					renderModManagerUI();
-				});
-
-				right.append(editBtn, delBtn);
-				row.append(left, right);
-				modsWrap.appendChild(row);
+			const cb = document.createElement("input");
+			cb.type = "checkbox";
+			cb.checked = Boolean(mod.enabled);
+			cb.addEventListener("change", () => {
+				mod.enabled = cb.checked;
+				persistAll();
+				renderGroups();
 			});
-		}
 
-		// Populate editor if an existing mod is selected
-		if (selectedModId) {
-			const activeMod = modsList.find((m) => m.id === selectedModId);
-			if (activeMod) {
-				document.getElementById("bosModNameInput").value = activeMod.name;
-				document.getElementById("bosModTargetInput").value = activeMod.path;
-				document.getElementById("bosModGroupSelect").value = activeMod.group || "General";
-				document.getElementById("bosModCodeInput").value = activeMod.content || "";
-			}
-		}
+			const meta = document.createElement("div");
+			meta.className = "mm-mod-meta";
 
-		// Button Wiring
-		document.getElementById("bosRootToggleBtn").onclick = () => {
-			isRooted = !isRooted;
+			const nameEl = document.createElement("span");
+			nameEl.className = "mm-mod-name";
+			nameEl.textContent = `${mod.name} [${mod.group || "General"}]`;
+
+			const subEl = document.createElement("span");
+			subEl.className = "mm-mod-sub";
+			subEl.textContent = `Target: ${mod.path}`;
+
+			meta.append(nameEl, subEl);
+			label.append(cb, meta);
+
+			const actions = document.createElement("div");
+			actions.className = "mm-mod-actions";
+
+			const editBtn = document.createElement("button");
+			editBtn.type = "button";
+			editBtn.className = "mm-btn";
+			editBtn.textContent = "Edit";
+			editBtn.addEventListener("click", () => {
+				selectedModId = mod.id;
+				editorTitleEl.textContent = "Edit Mod: " + mod.name;
+				modNameInput.value = mod.name;
+				modTargetInput.value = mod.path;
+				modGroupSelect.value = mod.group || "General";
+				modCodeInput.value = mod.content || "";
+			});
+
+			const delBtn = document.createElement("button");
+			delBtn.type = "button";
+			delBtn.className = "mm-btn danger";
+			delBtn.textContent = "Delete";
+			delBtn.addEventListener("click", () => {
+				modsList = modsList.filter((m) => m.id !== mod.id);
+				if (selectedModId === mod.id) {
+					resetEditor();
+				}
+				persistAll();
+				renderAll();
+			});
+
+			actions.append(editBtn, delBtn);
+			row.append(label, actions);
+			modsListEl.appendChild(row);
+		});
+	}
+
+	function resetEditor() {
+		selectedModId = null;
+		editorTitleEl.textContent = "Create New Mod";
+		modNameInput.value = "";
+		modTargetInput.value = selectedTreePath || "apps/custom/mod.js";
+		modCodeInput.value = "";
+	}
+
+	function renderAll() {
+		rootBadge.textContent = isRooted ? "ROOTED" : "LOCKED";
+		rootBadge.classList.toggle("rooted", isRooted);
+		rootToggleBtn.textContent = isRooted ? "Unroot System" : "Root BrowOS";
+		renderTree();
+		renderGroups();
+		renderMods();
+	}
+
+	treeFilterInput.addEventListener("input", renderTree);
+
+	rootToggleBtn.addEventListener("click", () => {
+		const nextState = !isRooted;
+		requestRootPinVerification(nextState ? "Root BrowOS" : "Unroot BrowOS", () => {
+			isRooted = nextState;
 			localStorage.setItem(ROOT_ENABLED_KEY, isRooted ? "1" : "0");
 			runFigletRebootSequence("root", [
+				"[OK] Plain-text verification PIN (3210123) confirmed.",
 				isRooted ? "[OK] Unlocking BrowOS system partition..." : "[OK] Locking BrowOS system partition...",
 				"[OK] Updating kernel boot flags...",
 				"[OK] Syncing virtual file table...",
 				"[BOOT] Rebooting BrowOS...",
 			]);
-		};
+		});
+	});
 
-		document.getElementById("bosPatchRebootBtn").onclick = () => {
+	document.getElementById("mmPatchRebootBtn").addEventListener("click", () => {
+		requestRootPinVerification("Patch & Reboot BrowOS", () => {
 			if (!isRooted) {
 				isRooted = true;
 				localStorage.setItem(ROOT_ENABLED_KEY, "1");
 			}
 			const enabledCount = modsList.filter((m) => m.enabled).length;
 			runFigletRebootSequence("patching", [
+				"[OK] Plain-text verification PIN (3210123) confirmed.",
 				"[OK] Mounting /system read-write...",
 				"[OK] Verifying " + enabledCount + " active mod(s) across " + modGroups.length + " group(s)...",
 				"[OK] Rebuilding BrowOS runtime hooks...",
 				"[BOOT] Patch complete. Rebooting BrowOS...",
 			]);
-		};
+		});
+	});
 
-		document.getElementById("bosNewModBtn").onclick = () => {
-			selectedModId = null;
-			document.getElementById("bosModEditorHeading").textContent = "Create New Mod";
-			document.getElementById("bosModNameInput").value = "";
-			document.getElementById("bosModTargetInput").value = selectedTreePath || "apps/custom/mod.js";
-			document.getElementById("bosModCodeInput").value = "";
-		};
+	document.getElementById("mmNewModBtn").addEventListener("click", resetEditor);
+	document.getElementById("mmResetEditorBtn").addEventListener("click", resetEditor);
 
-		document.getElementById("bosNewGroupBtn").onclick = () => {
-			const name = prompt("New Mod Group name:");
-			const clean = String(name || "").trim();
-			if (clean && !modGroups.includes(clean)) {
-				modGroups.push(clean);
-				persistAll();
-				renderModManagerUI();
-			}
-		};
-
-		document.getElementById("bosSaveModBtn").onclick = () => {
-			const name = document.getElementById("bosModNameInput").value.trim();
-			const rawTarget = document.getElementById("bosModTargetInput").value.trim();
-			const group = document.getElementById("bosModGroupSelect").value || "General";
-			const content = document.getElementById("bosModCodeInput").value;
-
-			if (!name || !rawTarget) return;
-
-			// Automatically creates target file & missing parent folders in the tree
-			const targetPath = ensureTargetPathExists(rawTarget, content);
-			selectedTreePath = targetPath;
-
-			if (selectedModId) {
-				const existing = modsList.find((m) => m.id === selectedModId);
-				if (existing) {
-					existing.name = name;
-					existing.path = targetPath;
-					existing.group = group;
-					existing.content = content;
-				}
-			} else {
-				const newId = "mod-" + Date.now();
-				modsList.push({
-					id: newId,
-					name: name,
-					path: targetPath,
-					group: group,
-					content: content,
-					enabled: true,
-				});
-				selectedModId = newId;
-			}
-
+	document.getElementById("mmNewGroupBtn").addEventListener("click", () => {
+		const raw = prompt("New Mod Group name:");
+		const clean = String(raw || "").trim();
+		if (clean && !modGroups.includes(clean)) {
+			modGroups.push(clean);
 			persistAll();
-			renderModManagerUI();
-		};
-
-		// Export to .browmod (name, filepath, contents)
-		document.getElementById("bosExportBrowmodBtn").onclick = () => {
-			const payload = {
-				format: "browmod",
-				version: 1,
-				exportedAt: new Date().toISOString(),
-				mods: modsList.map((m) => ({
-					name: m.name,
-					filepath: m.path,
-					contents: m.content,
-					group: m.group || "General",
-					enabled: Boolean(m.enabled),
-				})),
-			};
-			const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-			const url = URL.createObjectURL(blob);
-			const a = document.createElement("a");
-			a.href = url;
-			a.download = "pack-" + Date.now() + ".browmod";
-			document.body.appendChild(a);
-			a.click();
-			a.remove();
-			setTimeout(() => URL.revokeObjectURL(url), 1500);
-		};
-
-		// Import .browmod
-		const importInput = document.getElementById("bosImportBrowmodInput");
-		document.getElementById("bosImportBrowmodBtn").onclick = () => importInput.click();
-		importInput.onchange = async () => {
-			const file = importInput.files && importInput.files[0];
-			importInput.value = "";
-			if (!file) return;
-			try {
-				const parsed = JSON.parse(await file.text());
-				const incoming = Array.isArray(parsed.mods) ? parsed.mods : Array.isArray(parsed) ? parsed : [parsed];
-				incoming.forEach((item) => {
-					if (!item || !item.name) return;
-					const fp = ensureTargetPathExists(item.filepath || item.path || "apps/imported/mod.js", item.contents || item.content || "");
-					const grp = item.group || "General";
-					if (!modGroups.includes(grp)) modGroups.push(grp);
-					modsList.push({
-						id: "mod-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-						name: item.name,
-						path: fp,
-						group: grp,
-						content: item.contents || item.content || "",
-						enabled: item.enabled !== false,
-					});
-				});
-				persistAll();
-				renderModManagerUI();
-			} catch (e) {
-				alert("Invalid .browmod file.");
-			}
-		};
-	}
-
-	// Expose launcher for Start Menu / Apps / Settings
-	window.openModManager = createOrOpenModManagerWindow;
-	document.addEventListener("click", (e) => {
-		const trigger = e.target.closest('[data-app="modmanager"], [data-window="modManagerWindow"]');
-		if (trigger) {
-			e.preventDefault();
-			createOrOpenModManagerWindow();
+			renderGroups();
+			modGroupSelect.value = clean;
 		}
 	});
+
+	document.getElementById("mmSaveModBtn").addEventListener("click", () => {
+		const name = modNameInput.value.trim();
+		const rawTarget = modTargetInput.value.trim();
+		const group = modGroupSelect.value || "General";
+		const content = modCodeInput.value;
+
+		if (!name || !rawTarget) return;
+
+		const targetPath = ensureTargetPathExists(rawTarget, content);
+		selectedTreePath = targetPath;
+
+		if (selectedModId) {
+			const existing = modsList.find((m) => m.id === selectedModId);
+			if (existing) {
+				existing.name = name;
+				existing.path = targetPath;
+				existing.group = group;
+				existing.content = content;
+			}
+		} else {
+			const newId = "mod-" + Date.now();
+			modsList.push({
+				id: newId,
+				name: name,
+				path: targetPath,
+				group: group,
+				content: content,
+				enabled: true,
+			});
+			selectedModId = newId;
+		}
+
+		persistAll();
+		renderAll();
+	});
+
+	document.getElementById("mmExportBtn").addEventListener("click", () => {
+		const payload = {
+			format: "browmod",
+			version: 1,
+			exportedAt: new Date().toISOString(),
+			mods: modsList.map((m) => ({
+				name: m.name,
+				filepath: m.path,
+				contents: m.content,
+				group: m.group || "General",
+				enabled: Boolean(m.enabled),
+			})),
+		};
+		const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = "pack-" + Date.now() + ".browmod";
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 1500);
+	});
+
+	const importInput = document.getElementById("mmImportInput");
+	document.getElementById("mmImportBtn").addEventListener("click", () => importInput.click());
+	importInput.addEventListener("change", async () => {
+		const file = importInput.files && importInput.files[0];
+		importInput.value = "";
+		if (!file) return;
+		try {
+			const parsed = JSON.parse(await file.text());
+			const incoming = Array.isArray(parsed.mods) ? parsed.mods : Array.isArray(parsed) ? parsed : [parsed];
+			incoming.forEach((item) => {
+				if (!item || !item.name) return;
+				const fp = ensureTargetPathExists(item.filepath || item.path || "apps/imported/mod.js", item.contents || item.content || "");
+				const grp = item.group || "General";
+				if (!modGroups.includes(grp)) modGroups.push(grp);
+				modsList.push({
+					id: "mod-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+					name: item.name,
+					path: fp,
+					group: grp,
+					content: item.contents || item.content || "",
+					enabled: item.enabled !== false,
+				});
+			});
+			persistAll();
+			renderAll();
+		} catch (e) {
+			alert("Invalid .browmod file.");
+		}
+	});
+
+	modTargetInput.value = selectedTreePath;
+	renderAll();
 })();
